@@ -70,6 +70,7 @@ Telegram can only call an **HTTPS** address, so to test a real bot locally, expo
 2. Run `npm run db:migrate` once against it.
 3. Import the repo into Vercel and set the environment variables from `.env.example`. Set `APP_URL` to your production domain.
 4. In KHQRPay, create a webhook endpoint at `<APP_URL>/api/payments/khqrpay` and set `KHQRPAY_SECRET_KEY` and `KHQRPAY_WEBHOOK_SECRET`.
+5. Open `<APP_URL>/api/health` to check the setup: it lists missing settings and whether the database answers (never the values).
 
 ## Scripts
 
