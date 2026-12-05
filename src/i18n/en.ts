@@ -306,6 +306,20 @@ const en = {
     notifyOff: "Disconnect",
   },
 
+  inbox: {
+    title: "Conversations",
+    count: "{n} conversation(s)",
+    empty: "No messages yet. Message your bot from another Telegram account to try it.",
+    you: "You",
+    customer: "Customer",
+    howTitle: "How to answer",
+    how: "Customer messages arrive in your Telegram chat with the bot. Swipe left on a message (or long-press → Reply) and type your answer: the bot sends it to that customer.",
+    notifyTitle: "Answer customers from your Telegram",
+    notifyText: "Tap the button and press Start in Telegram. Customer messages will then arrive there.",
+    notifyOn: "Connected: customer messages arrive in your Telegram. Reply to one to answer.",
+    notConnected: "Connect your Telegram above: until then, messages are only kept here.",
+  },
+
   broadcast: {
     title: "Send a broadcast",
     goesTo: "Goes to {n} subscriber(s) who started your bot.",
@@ -329,7 +343,7 @@ const en = {
     all: "All",
     connectTitle: "Connect a bot to install features",
     connectText: "Features are installed per bot. Connect your first bot, then come back here.",
-    categories: { Engagement: "Engagement", Navigation: "Navigation", Automation: "Automation", Moderation: "Moderation", Marketing: "Marketing", Sales: "Sales" },
+    categories: { Engagement: "Engagement", Navigation: "Navigation", Automation: "Automation", Moderation: "Moderation", Marketing: "Marketing", Sales: "Sales", Support: "Support" },
   },
 
   billing: {
@@ -556,6 +570,18 @@ const en = {
         done: "Thank you, {first_name}! 🙏 We'll contact you shortly.",
         cancelled: "No problem, the form was cancelled.",
       },
+    },
+    liveChat: {
+      name: "Live Chat",
+      tagline: "Talk to your customers through the bot.",
+      description: "Messages your customers send the bot arrive in your own Telegram. Reply to one and the bot sends your answer, so customers never see your personal account.",
+      ack: "Automatic reply",
+      ackHelp: "Sent when a customer starts a conversation (at most once every 30 minutes). Leave empty to send nothing. You can use {first_name}.",
+      sampleQuestion: "Hi! Are you open today?",
+      sampleAnswer: "Yes, until 9pm 😊",
+      forwarded: "Sent to your Telegram",
+      yourReply: "Your reply from Telegram",
+      defaults: { ack: "Thanks {first_name}! 🙏 We got your message and will reply soon." },
     },
     broadcast: {
       name: "Broadcast",

@@ -21,13 +21,13 @@ export type ModuleManifest = {
   description: string;
   /** lucide-react icon name */
   icon: string;
-  category: "Engagement" | "Navigation" | "Automation" | "Moderation" | "Marketing" | "Sales";
+  category: "Engagement" | "Navigation" | "Automation" | "Moderation" | "Marketing" | "Sales" | "Support";
   /** Lower runs first when a message arrives. */
   priority: number;
   fields: Field[];
   defaults: Config;
   /** A custom panel shown on the feature page in addition to the settings form. */
-  panel?: "broadcast" | "leads";
+  panel?: "broadcast" | "leads" | "inbox";
   preview: (config: Config) => PreviewMessage[];
 };
 

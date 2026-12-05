@@ -297,6 +297,27 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     },
   };
 
+  const LC = M.liveChat;
+  const liveChat: ModuleManifest = {
+    id: "live_chat",
+    name: LC.name,
+    tagline: LC.tagline,
+    description: LC.description,
+    icon: "Headset",
+    category: "Support",
+    // Runs last: only messages no menu, auto reply or form has answered reach the owner.
+    priority: 90,
+    panel: "inbox",
+    fields: [{ type: "textarea", key: "ack", label: LC.ack, help: LC.ackHelp, maxLength: 1000 }],
+    defaults: { ack: LC.defaults.ack },
+    preview: (c) => {
+      const out: PreviewMessage[] = [{ from: "user", text: LC.sampleQuestion, note: LC.forwarded }];
+      if (String(c.ack ?? "").trim()) out.push({ from: "bot", text: fill(c.ack) });
+      out.push({ from: "bot", text: LC.sampleAnswer, note: LC.yourReply });
+      return out;
+    },
+  };
+
   const B = M.broadcast;
   const broadcast: ModuleManifest = {
     id: "broadcast",
@@ -312,7 +333,7 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     preview: (c) => [{ from: "bot", text: B.sample + (c.footer ? "\n\n" + String(c.footer) : ""), note: B.note }],
   };
 
-  return [welcome, inlineMenu, autoReply, leadForm, antiLink, broadcast];
+  return [welcome, inlineMenu, autoReply, leadForm, liveChat, antiLink, broadcast];
 }
 
 const cache: Partial<Record<Locale, ModuleManifest[]>> = {};
