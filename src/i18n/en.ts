@@ -357,6 +357,13 @@ const en = {
     actions: { confirmKhqr: "Payment received", confirmCod: "Confirm", done: "Completed", cancel: "Cancel" },
   },
 
+  botCommands: {
+    start: "Start",
+    shop: "🛍 See our products and order",
+    order: "📝 Order / leave your details",
+    menu: "📋 Menu",
+  },
+
   inbox: {
     title: "Conversations",
     count: "{n} conversation(s)",
@@ -632,6 +639,8 @@ const en = {
       currency: "Currency",
       lang: "Bot language",
       langHelp: "The language of the shop's buttons and messages in Telegram.",
+      keyboardButton: "Show a “🛍 Shop” button under the message box",
+      keyboardButtonHelp: "Customers see it after /start and can tap it any time to open the shop.",
       askAddress: "Ask for a delivery address",
       payKhqr: "Accept KHQR (your bank)",
       payKhqrHelp: "Upload your bank's KHQR picture above. Customers send a payment screenshot and you confirm it.",

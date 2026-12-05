@@ -68,6 +68,8 @@ export const ACTION_STATUS = { confirm: "confirmed", done: "done", cancel: "canc
 /** The bot's own wording, in the language the owner chose for the shop. Owner-facing texts are here too. */
 export const SHOP_TEXT = {
   en: {
+    shopButton: "🛍 Shop",
+    keyboardHint: "👇 Tap «🛍 Shop» below any time to see our products.",
     empty: "The shop has no products yet. Please check back soon!",
     addToCart: "🛒 Add to cart",
     added: "✅ Added to cart",
@@ -120,6 +122,8 @@ export const SHOP_TEXT = {
     },
   },
   km: {
+    shopButton: "🛍 ហាង",
+    keyboardHint: "👇 ចុច «🛍 ហាង» ខាងក្រោម ពេលណាក៏បាន ដើម្បីមើលផលិតផលរបស់យើង។",
     empty: "ហាងមិនទាន់មានផលិតផលនៅឡើយទេ។ សូមត្រឡប់មកវិញឆាប់ៗ!",
     addToCart: "🛒 ដាក់ក្នុងកន្ត្រក",
     added: "✅ បានដាក់ក្នុងកន្ត្រក",
@@ -172,6 +176,9 @@ export const SHOP_TEXT = {
     },
   },
 } as const;
+
+/** Text the "🛍 Shop" keyboard button sends, in either language (the owner may switch languages later). */
+export const SHOP_BUTTONS: string[] = [SHOP_TEXT.km.shopButton, SHOP_TEXT.en.shopButton];
 
 export type ShopText = (typeof SHOP_TEXT)[ShopLang];
 export const shopText = (lang: unknown): ShopText => SHOP_TEXT[lang === "en" ? "en" : "km"];

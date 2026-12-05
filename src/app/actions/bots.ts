@@ -7,6 +7,7 @@ import { botModules, bots } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { requireUser } from "@/lib/auth";
 import { encrypt, decrypt, randomToken } from "@/lib/crypto";
+import { syncCommands } from "@/lib/commands";
 import { registerWebhook } from "@/lib/engine";
 import { tg, TelegramError, TOKEN_RE, type TgUser } from "@/lib/telegram";
 import { getManifest } from "@/modules/manifests";
@@ -58,6 +59,7 @@ export async function connectBot(_: FormState, form: FormData): Promise<FormStat
   }
 
   const wh = await registerWebhook(bot);
+  if (wh.ok) await syncCommands(bot, locale);
   await logActivity({ actor: "user", action: "bot.connect", userId: user.id, botId: bot.id, details: { username: bot.username } });
   if (!wh.ok) await logActivity({ actor: "system", action: "bot.webhook_error", userId: user.id, botId: bot.id, details: { error: wh.error } });
   revalidatePath("/dashboard");

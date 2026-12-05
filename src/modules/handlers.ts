@@ -5,7 +5,7 @@ import { botChats, images, leads, orders, products, supportMessages, type Cart, 
 import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/lib/orders";
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
-import { cartCount, cartItems, cleanCart, fill, itemLines, itemsTotal, money, shopText, type Currency, type ShopText } from "./shop";
+import { cartCount, cartItems, cleanCart, fill, itemLines, itemsTotal, money, SHOP_BUTTONS, shopText, type Currency, type ShopText } from "./shop";
 import { fillVariables, type Config } from "./types";
 
 export type Ctx = {
@@ -84,7 +84,24 @@ function commandOf(text: string | undefined): string | null {
 }
 
 /* ---------------- Welcome ---------------- */
-const welcome: Handler = async ({ update, config, api }) => {
+/**
+ * The reply keyboard a private chat rests on: the "🛍 Shop" button under the message box when the shop offers it,
+ * otherwise none. Features that show temporary buttons (phone, choices) put this back when they finish.
+ */
+export function restingKeyboard(enabled: Map<string, Config>) {
+  const shop = enabled.get("shop");
+  if (!shop || shop.keyboardButton === false) return { remove_keyboard: true as const };
+  return { keyboard: [[{ text: shopText(shop.lang).shopButton }]], resize_keyboard: true, is_persistent: true };
+}
+
+/** Shows the "🛍 Shop" button with a one-line hint, when the shop offers it. */
+async function sendShopHint(enabled: Map<string, Config>, api: Ctx["api"], chatId: number) {
+  const shop = enabled.get("shop");
+  if (!shop || shop.keyboardButton === false) return;
+  await api("sendMessage", { chat_id: chatId, text: shopText(shop.lang).keyboardHint, reply_markup: restingKeyboard(enabled) });
+}
+
+const welcome: Handler = async ({ update, config, api, enabled }) => {
   const m = update.message;
   if (!m) return false;
   if (m.new_chat_members?.length && config.greetGroups) {
@@ -98,6 +115,7 @@ const welcome: Handler = async ({ update, config, api }) => {
   const text = fillVariables(String(config.text ?? ""), varsOf(m));
   if (!text.trim()) return false;
   await api("sendMessage", { chat_id: m.chat.id, text, ...markup(keyboard(config.buttons as Btn[], config.columns)) });
+  await sendShopHint(enabled, api, m.chat.id);
   return true;
 };
 
@@ -242,7 +260,7 @@ const personName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).jo
  * Asks the configured questions one at a time in a private chat, then saves the answers as a lead and tells the owner.
  * Starts on its command, on "/start <command>" (a t.me link), or on a Welcome/Menu button that opens that command.
  */
-const leadForm: Handler = async ({ update, config, api, bot }) => {
+const leadForm: Handler = async ({ update, config, api, bot, enabled }) => {
   const cmd = normCommand(config.command) || "order";
   const questions = ((config.questions as Question[] | undefined) ?? []).filter((q) => String(q.text ?? "").trim());
   if (!questions.length) return false;
@@ -282,11 +300,11 @@ const leadForm: Handler = async ({ update, config, api, bot }) => {
   }
   if (command === "cancel") {
     await saveState(bot.id, m.chat.id, null);
-    await api("sendMessage", { chat_id: m.chat.id, text: String(config.cancelled || "OK"), reply_markup: { remove_keyboard: true } });
+    await api("sendMessage", { chat_id: m.chat.id, text: String(config.cancelled || "OK"), reply_markup: restingKeyboard(enabled) });
     return true;
   }
-  if (command) {
-    // Any other command leaves the form and is handled as usual.
+  if (command || SHOP_BUTTONS.includes((m.text ?? "").trim())) {
+    // Any other command (or the Shop button) leaves the form and is handled as usual.
     await saveState(bot.id, m.chat.id, null);
     return false;
   }
@@ -308,7 +326,7 @@ const leadForm: Handler = async ({ update, config, api, bot }) => {
   const name = personName(m.from);
   await db.insert(leads).values({ botId: bot.id, chatId: m.chat.id, name, username: m.from.username ?? null, answers });
   const done = fillVariables(String(config.done ?? ""), varsOf(m));
-  await api("sendMessage", { chat_id: m.chat.id, text: done.trim() || "✅", reply_markup: { remove_keyboard: true } });
+  await api("sendMessage", { chat_id: m.chat.id, text: done.trim() || "✅", reply_markup: restingKeyboard(enabled) });
 
   if (bot.notifyChatId) {
     const who = name + (m.from.username ? ` (@${m.from.username})` : "");
@@ -496,7 +514,7 @@ const addressKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.locationButton
  * A product list, cart and checkout inside the chat. Customers pay with the owner's own bank KHQR (then send a
  * screenshot the owner checks) or cash on delivery. The owner handles each order with buttons in their own chat.
  */
-const shop: Handler = async ({ update, config, api, bot }) => {
+const shop: Handler = async ({ update, config, api, bot, enabled }) => {
   const L = shopText(config.lang);
   const cur: Currency = config.currency === "KHR" ? "KHR" : "USD";
   const cmd = normCommand(config.command) || "shop";
@@ -514,7 +532,7 @@ const shop: Handler = async ({ update, config, api, bot }) => {
     const items = cartItems(await loadCart(bot.id, chatId, list), list);
     if (!items.length) {
       await saveState(bot.id, chatId, null);
-      await api("sendMessage", { chat_id: chatId, text: L.cartEmpty, reply_markup: { remove_keyboard: true } });
+      await api("sendMessage", { chat_id: chatId, text: L.cartEmpty, reply_markup: restingKeyboard(enabled) });
       return;
     }
     const values = {
@@ -560,7 +578,7 @@ const shop: Handler = async ({ update, config, api, bot }) => {
     await api("sendMessage", {
       chat_id: chatId,
       text: `${L.summary}\n\n${itemLines(items, cur)}\n${L.total}: ${money(itemsTotal(items), cur)}${details ? "\n\n" + details : ""}`,
-      reply_markup: { remove_keyboard: true },
+      reply_markup: restingKeyboard(enabled),
     });
     const qrId = config.payKhqr === false ? null : await loadQrId(bot.id);
     const methods = [...(qrId ? (["khqr"] as const) : []), ...(config.payCod !== false ? (["cod"] as const) : [])];
@@ -696,7 +714,14 @@ const shop: Handler = async ({ update, config, api, bot }) => {
   if (!m?.from || m.chat.type !== "private") return false;
   const command = commandOf(m.text);
   const payload = command === "start" ? (m.text ?? "").trim().split(/\s+/)[1]?.toLowerCase() : undefined;
-  if (command === cmd || payload === cmd) {
+  // Plain /start: offer the Shop button, unless the Welcome message (which runs next) already does.
+  if (command === "start" && !payload && !String(enabled.get("welcome")?.text ?? "").trim()) {
+    await sendShopHint(enabled, api, m.chat.id);
+    return false;
+  }
+  if (command === cmd || payload === cmd || SHOP_BUTTONS.includes((m.text ?? "").trim())) {
+    // The button press leaves any checkout in progress, like a command would.
+    if (!command) await saveState(bot.id, m.chat.id, null);
     const list = await loadProducts(bot.id);
     await api("sendMessage", { chat_id: m.chat.id, ...catalogView(list, await loadCart(bot.id, m.chat.id, list), intro, L, cur) });
     return true;
@@ -710,7 +735,7 @@ const shop: Handler = async ({ update, config, api, bot }) => {
     }
     if (command === "cancel") {
       await saveState(bot.id, m.chat.id, null);
-      await api("sendMessage", { chat_id: m.chat.id, text: fill(L.cancelledCheckout, { cmd }), reply_markup: { remove_keyboard: true } });
+      await api("sendMessage", { chat_id: m.chat.id, text: fill(L.cancelledCheckout, { cmd }), reply_markup: restingKeyboard(enabled) });
       return true;
     }
     if (command) {
