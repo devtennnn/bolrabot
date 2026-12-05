@@ -114,3 +114,12 @@ export async function sendBroadcast(botId: string, text: string): Promise<{ ok: 
   revalidatePath(`/dashboard/bots/${botId}`, "layout");
   return { ok: true, sent, failed };
 }
+
+/** Stops sending the bot's notifications (new leads) to the owner's Telegram chat. */
+export async function disconnectNotify(botId: string) {
+  const user = await requireUser();
+  await ownBot(user.id, botId);
+  await db.update(bots).set({ notifyChatId: null }).where(eq(bots.id, botId));
+  await logActivity({ actor: "user", action: "bot.notify_disconnected", userId: user.id, botId });
+  refresh(botId);
+}

@@ -1,13 +1,14 @@
-import { Hand, LayoutGrid, Megaphone, MessageSquareReply, Puzzle, ShieldCheck, type LucideProps } from "lucide-react";
+import { ClipboardList, Hand, LayoutGrid, Megaphone, MessageSquareReply, Puzzle, ShieldCheck, type LucideProps } from "lucide-react";
 import { cn } from "./ui";
 
-const ICONS = { Hand, LayoutGrid, Megaphone, MessageSquareReply, ShieldCheck } as const;
+const ICONS = { ClipboardList, Hand, LayoutGrid, Megaphone, MessageSquareReply, ShieldCheck } as const;
 
 const TINTS: Record<string, string> = {
   welcome: "from-amber-400 to-orange-500 shadow-orange-500/25",
   inline_menu: "from-brand-400 to-indigo-500 shadow-brand-500/25",
   auto_reply: "from-emerald-400 to-teal-500 shadow-emerald-500/25",
   anti_link: "from-rose-400 to-pink-500 shadow-rose-500/25",
+  lead_form: "from-sky-400 to-cyan-500 shadow-sky-500/25",
   broadcast: "from-violet-400 to-purple-500 shadow-violet-500/25",
 };
 

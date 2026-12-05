@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "./test-env";
 import { keyboard, normCommand } from "../src/modules/handlers";
 import { getModules, rows } from "../src/modules/manifests";
 import { fillVariables, sanitizeConfig } from "../src/modules/types";

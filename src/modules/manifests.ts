@@ -1,4 +1,5 @@
 import { dicts, f, type Dict, type Locale } from "@/i18n";
+import { splitChoices, type Question } from "./lead";
 import type { Config, Field, ModuleManifest, PreviewMessage } from "./types";
 
 type Btn = { text?: string; action?: string; value?: string };
@@ -13,7 +14,7 @@ export function rows(buttons: Btn[] | undefined, columns: unknown): string[][] {
 }
 
 /**
- * Builds the five feature manifests in one language. Only texts differ between languages: keys, options,
+ * Builds the feature manifests in one language. Only texts differ between languages: keys, options,
  * limits and priorities are identical, so settings saved in one language work in every other.
  */
 function build(t: Dict, locale: Locale): ModuleManifest[] {
@@ -220,6 +221,82 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     },
   };
 
+  const LF = M.leadForm;
+  const leadForm: ModuleManifest = {
+    id: "lead_form",
+    name: LF.name,
+    tagline: LF.tagline,
+    description: LF.description,
+    icon: "ClipboardList",
+    category: "Sales",
+    // Runs first: while a customer is filling the form, their answers must not trigger auto replies or menus.
+    priority: 5,
+    panel: "leads",
+    fields: [
+      { type: "text", key: "command", label: LF.command, placeholder: "order", help: LF.commandHelp, maxLength: 32 },
+      { type: "textarea", key: "intro", label: LF.intro, help: M.variablesHelp, maxLength: 1000 },
+      {
+        type: "list",
+        key: "questions",
+        label: LF.questions,
+        itemLabel: LF.question,
+        max: 10,
+        fields: [
+          { type: "textarea", key: "text", label: LF.question, maxLength: 500 },
+          {
+            type: "select",
+            key: "type",
+            label: LF.answerType,
+            options: [
+              { value: "text", label: LF.typeText },
+              { value: "phone", label: LF.typePhone },
+              { value: "choice", label: LF.typeChoice },
+            ],
+          },
+          { type: "text", key: "choices", label: LF.choices, help: LF.choicesHelp, maxLength: 300, showIf: { key: "type", equals: "choice" } },
+        ],
+      },
+      { type: "text", key: "phoneButton", label: LF.phoneButton, maxLength: 64 },
+      { type: "textarea", key: "retry", label: LF.retry, maxLength: 500 },
+      { type: "textarea", key: "done", label: LF.done, help: M.variablesHelp, maxLength: 1000 },
+      { type: "textarea", key: "cancelled", label: LF.cancelled, maxLength: 500 },
+    ],
+    defaults: {
+      command: LF.defaults.command,
+      intro: LF.defaults.intro,
+      questions: [
+        { text: LF.defaults.q1, type: "text", choices: "" },
+        { text: LF.defaults.q2, type: "phone", choices: "" },
+        { text: LF.defaults.q3, type: "choice", choices: LF.defaults.choices3 },
+      ],
+      phoneButton: LF.defaults.phoneButton,
+      retry: LF.defaults.retry,
+      done: LF.defaults.done,
+      cancelled: LF.defaults.cancelled,
+    },
+    preview: (c) => {
+      const qs = ((c.questions as Question[] | undefined) ?? []).filter((q) => (q.text ?? "").trim());
+      if (!qs.length) return [{ from: "bot", text: LF.empty }];
+      const out: PreviewMessage[] = [{ from: "user", text: "/" + (String(c.command ?? "").replace(/^\//, "") || "order") }];
+      if (String(c.intro ?? "").trim()) out.push({ from: "bot", text: fill(c.intro) });
+      for (const q of qs) {
+        const choices = splitChoices(q.choices);
+        if (q.type === "choice" && choices.length) {
+          out.push({ from: "bot", text: String(q.text), buttons: rows(choices.map((x) => ({ text: x })), 2) });
+          out.push({ from: "user", text: choices[0] });
+        } else if (q.type === "phone") {
+          out.push({ from: "bot", text: String(q.text), buttons: [[String(c.phoneButton ?? "📱")]] });
+          out.push({ from: "user", text: LF.samplePhone });
+        } else {
+          out.push({ from: "bot", text: String(q.text) });
+          out.push({ from: "user", text: LF.sampleText });
+        }
+      }
+      if (String(c.done ?? "").trim()) out.push({ from: "bot", text: fill(c.done) });
+      return out;
+    },
+  };
+
   const B = M.broadcast;
   const broadcast: ModuleManifest = {
     id: "broadcast",
@@ -235,7 +312,7 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     preview: (c) => [{ from: "bot", text: B.sample + (c.footer ? "\n\n" + String(c.footer) : ""), note: B.note }],
   };
 
-  return [welcome, inlineMenu, autoReply, antiLink, broadcast];
+  return [welcome, inlineMenu, autoReply, leadForm, antiLink, broadcast];
 }
 
 const cache: Partial<Record<Locale, ModuleManifest[]>> = {};

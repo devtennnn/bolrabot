@@ -7,6 +7,7 @@ import { getManifest } from "@/modules/manifests";
 import type { Config } from "@/modules/types";
 import { logActivity } from "./activity";
 import { decrypt, randomToken } from "./crypto";
+import { isOwnerStartPayload } from "./leads";
 import { config } from "./config";
 import { tg, TelegramError, type TgChat, type TgUpdate } from "./telegram";
 
@@ -64,6 +65,22 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
     await rememberChat(bot.id, chat, blocked).catch((e) => console.error("rememberChat", e.message));
   }
 
+  const token = decrypt(bot.tokenEnc);
+  const api = <T,>(method: string, params?: Record<string, unknown>) => tg<T>(token, method, params);
+
+  // The owner tapped "Connect my Telegram" in the dashboard: this chat now receives the bot's notifications.
+  const m = update.message;
+  const payload = m?.chat.type === "private" && /^\/start(@\w+)?\s+own_/.test(m.text ?? "") ? (m.text ?? "").trim().split(/\s+/)[1] : "";
+  if (m && payload && isOwnerStartPayload(bot.id, payload)) {
+    await db.update(bots).set({ notifyChatId: m.chat.id }).where(eq(bots.id, bot.id));
+    await logActivity({ actor: "user", action: "bot.notify_connected", userId: bot.userId, botId: bot.id });
+    await api("sendMessage", {
+      chat_id: m.chat.id,
+      text: "✅ Connected! New leads from this bot will be sent to this chat.\n✅ បានភ្ជាប់! ទិន្នន័យថ្មីពី Bot នេះនឹងត្រូវផ្ញើមក chat នេះ។",
+    }).catch(() => {});
+    return;
+  }
+
   if (!active || bot.status === "paused") return;
 
   const rows = await db
@@ -76,14 +93,11 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
     .filter((x) => x.manifest)
     .sort((a, b) => a.manifest!.priority - b.manifest!.priority);
 
-  const token = decrypt(bot.tokenEnc);
-  const api = <T,>(method: string, params?: Record<string, unknown>) => tg<T>(token, method, params);
-
   for (const { row } of ordered) {
     const handler = HANDLERS[row.moduleId];
     if (!handler) continue;
     try {
-      if (await handler({ update, config: row.config, api, enabled })) return;
+      if (await handler({ update, config: row.config, api, enabled, bot: { id: bot.id, notifyChatId: bot.notifyChatId } })) return;
     } catch (e) {
       // The user blocked the bot (or kicked it from a group): remember it, it is not a feature failure.
       if (e instanceof TelegramError && e.code === 403 && chat) {
