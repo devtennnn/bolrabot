@@ -1,5 +1,6 @@
 "use client";
 import { Activity, CreditCard, LayoutDashboard, LogOut, Plus, Shield, Store } from "lucide-react";
+import { dot, MobileNav, type BotLink } from "./mobile-nav";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
@@ -7,7 +8,6 @@ import { useT } from "@/i18n/client";
 import { LocaleSwitcher } from "./locale-switcher";
 import { cn, Logo } from "./ui";
 
-type BotLink = { id: string; name: string; username: string; status: string };
 
 type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing"; icon: typeof Store; exact?: boolean };
 const NAV: NavItem[] = [
@@ -17,7 +17,6 @@ const NAV: NavItem[] = [
   { href: "/dashboard/billing", key: "billing", icon: CreditCard },
 ];
 
-const dot = (s: string) => (s === "active" ? "bg-emerald-500" : s === "paused" ? "bg-amber-400" : "bg-rose-500");
 
 export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; email: string }; isAdmin: boolean }) {
   const path = usePathname();
@@ -89,36 +88,8 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
         </div>
       </aside>
 
-      {/* mobile */}
-      <div className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur lg:hidden">
-        <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/">
-            <Logo />
-          </Link>
-          <div className="flex items-center gap-1">
-            <LocaleSwitcher />
-            <form action={signOut}>
-              <button className="rounded-lg p-2 text-slate-500" aria-label={t.common.signOut}>
-                <LogOut className="size-4" />
-              </button>
-            </form>
-          </div>
-        </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-2">
-          {[...NAV.map((n) => ({ ...n, label: t.nav[n.key] })), ...(isAdmin ? [{ href: "/admin", label: t.nav.admin, icon: Shield, exact: false }] : [])].map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium",
-                active(n.href, n.exact) ? "bg-slate-900 text-white" : "text-slate-600",
-              )}
-            >
-              <n.icon className="size-3.5" /> {n.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
+      {/* mobile: slim header on top, thumb-friendly tab bar at the bottom */}
+      <MobileNav bots={bots} user={user} isAdmin={isAdmin} />
     </>
   );
 }

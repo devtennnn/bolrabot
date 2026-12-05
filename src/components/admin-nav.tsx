@@ -24,7 +24,7 @@ export function AdminNav() {
           <Logo />
           <span className="rounded-md bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider !text-violet-300">{t.badge}</span>
         </Link>
-        <nav className="flex flex-1 gap-1 overflow-x-auto">
+        <nav className="hidden flex-1 gap-1 md:flex">
           {NAV.map((n) => {
             const on = "exact" in n ? path === n.href : path.startsWith(n.href);
             return (
@@ -34,11 +34,34 @@ export function AdminNav() {
             );
           })}
         </nav>
-        <span className="hidden md:contents"><LocaleSwitcher dark /></span>
-        <Link href="/dashboard" className="hidden items-center gap-1 text-sm hover:text-white sm:flex">
-          <ArrowLeft className="size-4" /> {t.nav.app}
-        </Link>
+        <div className="ml-auto flex items-center gap-3">
+          <LocaleSwitcher dark />
+          <Link href="/dashboard" className="flex items-center gap-1 text-sm hover:text-white">
+            <ArrowLeft className="size-4" /> {t.nav.app}
+          </Link>
+        </div>
       </div>
+      {/* phone: the same sections as a bottom tab bar */}
+      <nav aria-label="Admin" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-5 px-2 py-1.5">
+          {NAV.map((n) => {
+            const on = "exact" in n ? path === n.href : path.startsWith(n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                aria-current={on ? "page" : undefined}
+                className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium active:bg-white/5", on ? "text-white" : "text-slate-400")}
+              >
+                <span className={cn("grid h-7 w-12 place-items-center rounded-full", on && "bg-violet-500/25 text-violet-200")}>
+                  <n.icon className="size-5" />
+                </span>
+                <span className="max-w-full truncate px-0.5">{t.nav[n.key]}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </header>
   );
 }

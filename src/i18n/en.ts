@@ -142,6 +142,12 @@ const en = {
     adminPanel: "Admin panel",
     admin: "Admin",
     account: "Account",
+    home: "Home",
+    market: "Market",
+    newBot: "New bot",
+    more: "More",
+    menu: "Menu",
+    close: "Close",
   },
   banner: {
     inactive: "Your subscription is not active, so your bots are not replying.",

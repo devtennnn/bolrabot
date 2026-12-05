@@ -142,6 +142,12 @@ const km: Dict = {
     adminPanel: "ផ្ទាំង Admin",
     admin: "Admin",
     account: "គណនី",
+    home: "ទំព័រដើម",
+    market: "ទីផ្សារ",
+    newBot: "Bot ថ្មី",
+    more: "ច្រើនទៀត",
+    menu: "ម៉ឺនុយ",
+    close: "បិទ",
   },
   banner: {
     inactive: "ការជាវរបស់អ្នកមិនសកម្ម ដូច្នេះ Bot របស់អ្នកមិនឆ្លើយតបទេ។",
