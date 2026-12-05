@@ -1,0 +1,66 @@
+import { count, desc, eq, gt, sql, and } from "drizzle-orm";
+import { Bot, DollarSign, MessageCircle, UserCheck, Users } from "lucide-react";
+import { ActivityList } from "@/components/activity-list";
+import { Card, PageHeader, Stat } from "@/components/ui";
+import { db } from "@/db";
+import { activityLogs, botModules, bots, payments, users } from "@/db/schema";
+import { daysAgo, requireAdmin } from "@/lib/auth";
+import { MODULES } from "@/modules/manifests";
+
+export default async function AdminOverview() {
+  await requireAdmin();
+  const now = daysAgo(0);
+  const monthAgo = daysAgo(30);
+  const [[u], [paying], [b], [upd], [rev], [newUsers], modUsage, recent] = await Promise.all([
+    db.select({ n: count() }).from(users),
+    db.select({ n: count() }).from(users).where(gt(users.planUntil, now)),
+    db.select({ n: count(), live: sql<number>`count(*) filter (where ${bots.status} = 'active')`.mapWith(Number) }).from(bots),
+    db.select({ n: sql<number>`coalesce(sum(${bots.updatesCount}), 0)`.mapWith(Number) }).from(bots),
+    db.select({ n: sql<number>`coalesce(sum(${payments.amount}), 0)`.mapWith(Number) }).from(payments).where(and(eq(payments.status, "paid"), gt(payments.paidAt, monthAgo))),
+    db.select({ n: count() }).from(users).where(gt(users.createdAt, monthAgo)),
+    db.select({ moduleId: botModules.moduleId, n: count() }).from(botModules).groupBy(botModules.moduleId),
+    db
+      .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: users.email, botUsername: bots.username })
+      .from(activityLogs)
+      .leftJoin(users, eq(activityLogs.userId, users.id))
+      .leftJoin(bots, eq(activityLogs.botId, bots.id))
+      .orderBy(desc(activityLogs.id))
+      .limit(10),
+  ]);
+  const maxUse = Math.max(1, ...modUsage.map((m) => m.n));
+
+  return (
+    <>
+      <PageHeader title="Platform overview" description="Live numbers across every account." />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Stat label="Users" value={u.n} icon={<Users className="size-4" />} hint={`+${newUsers.n} in 30 days`} />
+        <Stat label="Active plans" value={paying.n} icon={<UserCheck className="size-4" />} hint="Trial + paid" />
+        <Stat label="Revenue (30d)" value={`$${rev.n.toFixed(2)}`} icon={<DollarSign className="size-4" />} />
+        <Stat label="Bots" value={b.n} icon={<Bot className="size-4" />} hint={`${b.live} live`} />
+        <Stat label="Messages handled" value={upd.n.toLocaleString()} icon={<MessageCircle className="size-4" />} />
+      </div>
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_1.5fr]">
+        <Card className="p-6">
+          <h2 className="font-semibold text-slate-900">Feature installs</h2>
+          <div className="mt-5 space-y-4">
+            {MODULES.map((m) => {
+              const n = modUsage.find((x) => x.moduleId === m.id)?.n ?? 0;
+              return (
+                <div key={m.id}>
+                  <div className="mb-1 flex justify-between text-sm"><span className="text-slate-700">{m.name}</span><span className="font-medium tabular-nums">{n}</span></div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-gradient-to-r from-brand-400 to-indigo-500" style={{ width: `${(n / maxUse) * 100}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+        <Card>
+          <h2 className="border-b border-slate-100 px-5 py-4 font-semibold text-slate-900">Latest activity</h2>
+          <ActivityList rows={recent} showUser />
+        </Card>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,68 @@
+import { and, count, eq } from "drizzle-orm";
+import { ChevronLeft } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { installModule, setModuleEnabled } from "@/app/actions/modules";
+import { BroadcastPanel } from "@/components/broadcast-panel";
+import { ActionButton, ActionSwitch } from "@/components/controls";
+import { ModuleConfigForm } from "@/components/module-config-form";
+import { ModuleIcon } from "@/components/module-icon";
+import { Card } from "@/components/ui";
+import { db } from "@/db";
+import { botChats, botModules } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { getManifest } from "@/modules/manifests";
+import { getOwnBot } from "../../data";
+
+export default async function ModulePage({ params }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
+  const user = await requireUser();
+  const { id, moduleId } = await params;
+  const bot = await getOwnBot(user.id, id);
+  const m = getManifest(moduleId);
+  if (!m) notFound();
+  const [row] = await db.select().from(botModules).where(and(eq(botModules.botId, bot.id), eq(botModules.moduleId, m.id))).limit(1);
+
+  const back = (
+    <Link href={`/dashboard/bots/${bot.id}`} className="mb-6 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+      <ChevronLeft className="size-4" /> @{bot.username}
+    </Link>
+  );
+
+  if (!row)
+    return (
+      <>
+        {back}
+        <Card className="flex flex-col items-center p-12 text-center">
+          <ModuleIcon id={m.id} icon={m.icon} size="lg" />
+          <h1 className="mt-4 text-xl font-semibold">{m.name}</h1>
+          <p className="mt-2 max-w-md text-sm text-slate-500">{m.description}</p>
+          <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" size="md" className="mt-6">
+            Install on @{bot.username}
+          </ActionButton>
+        </Card>
+      </>
+    );
+
+  const [subs] = m.panel === "broadcast"
+    ? await db.select({ n: count() }).from(botChats).where(and(eq(botChats.botId, bot.id), eq(botChats.type, "private"), eq(botChats.blocked, false)))
+    : [{ n: 0 }];
+
+  return (
+    <>
+      {back}
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <ModuleIcon id={m.id} icon={m.icon} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{m.name}</h1>
+          <p className="text-sm text-slate-500">{m.description}</p>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+          <span className="text-sm font-medium text-slate-700">{row.enabled ? "On" : "Off"}</span>
+          <ActionSwitch checked={row.enabled} action={setModuleEnabled.bind(null, bot.id, m.id)} label={`Enable ${m.name}`} />
+        </div>
+      </div>
+      {m.panel === "broadcast" && <BroadcastPanel botId={bot.id} subscribers={subs.n} enabled={row.enabled} />}
+      <ModuleConfigForm botId={bot.id} moduleId={m.id} initial={row.config} botName={bot.name} username={bot.username} />
+    </>
+  );
+}

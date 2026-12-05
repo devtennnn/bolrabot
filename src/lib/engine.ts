@@ -1,0 +1,101 @@
+import "server-only";
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { botChats, botModules, bots, users, type Bot } from "@/db/schema";
+import { HANDLERS } from "@/modules/handlers";
+import { getManifest } from "@/modules/manifests";
+import type { Config } from "@/modules/types";
+import { logActivity } from "./activity";
+import { decrypt, randomToken } from "./crypto";
+import { config } from "./config";
+import { tg, TelegramError, type TgChat, type TgUpdate } from "./telegram";
+
+export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "my_chat_member"];
+
+export const webhookUrl = (botId: string) => `${config.appUrl()}/api/telegram/${botId}`;
+
+/** Registers (or re-registers) the bot's webhook with a fresh secret token. Records the outcome on the bot row. */
+export async function registerWebhook(bot: Bot): Promise<{ ok: true } | { ok: false; error: string }> {
+  const secret = randomToken(32);
+  try {
+    await tg(decrypt(bot.tokenEnc), "setWebhook", {
+      url: webhookUrl(bot.id),
+      secret_token: secret,
+      allowed_updates: ALLOWED_UPDATES,
+      drop_pending_updates: true,
+    });
+    await db.update(bots).set({ webhookSecret: secret, status: "active", lastError: null }).where(eq(bots.id, bot.id));
+    return { ok: true };
+  } catch (e) {
+    const error = e instanceof TelegramError ? e.description : (e as Error).message;
+    await db.update(bots).set({ status: "error", lastError: error }).where(eq(bots.id, bot.id));
+    return { ok: false, error };
+  }
+}
+
+async function rememberChat(botId: string, chat: TgChat, blocked = false) {
+  const title = chat.title ?? [chat.first_name, chat.last_name].filter(Boolean).join(" ");
+  await db
+    .insert(botChats)
+    .values({ botId, chatId: chat.id, type: chat.type, title, username: chat.username ?? null, blocked })
+    .onConflictDoUpdate({
+      target: [botChats.botId, botChats.chatId],
+      set: { title, username: chat.username ?? null, lastSeen: new Date(), blocked },
+    });
+}
+
+/**
+ * Runs one Telegram update through the bot's enabled features, in priority order, until one handles it.
+ * Never throws: a failing feature is logged and the next one still runs.
+ */
+export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
+  const [owner] = await db.select().from(users).where(eq(users.id, bot.userId)).limit(1);
+  const active = !!owner && owner.status === "active" && !!owner.planUntil && owner.planUntil.getTime() > Date.now();
+
+  await db
+    .update(bots)
+    .set({ updatesCount: sql`${bots.updatesCount} + 1`, lastUpdateAt: new Date() })
+    .where(eq(bots.id, bot.id));
+
+  // Audience tracking: who has talked to the bot, and who blocked it.
+  const chat = update.message?.chat ?? update.callback_query?.message?.chat ?? update.my_chat_member?.chat;
+  if (chat) {
+    const blocked = update.my_chat_member?.new_chat_member.status === "kicked";
+    await rememberChat(bot.id, chat, blocked).catch((e) => console.error("rememberChat", e.message));
+  }
+
+  if (!active || bot.status === "paused") return;
+
+  const rows = await db
+    .select()
+    .from(botModules)
+    .where(and(eq(botModules.botId, bot.id), eq(botModules.enabled, true)));
+  const enabled = new Map<string, Config>(rows.map((r) => [r.moduleId, r.config]));
+  const ordered = rows
+    .map((r) => ({ row: r, manifest: getManifest(r.moduleId) }))
+    .filter((x) => x.manifest)
+    .sort((a, b) => a.manifest!.priority - b.manifest!.priority);
+
+  const token = decrypt(bot.tokenEnc);
+  const api = <T,>(method: string, params?: Record<string, unknown>) => tg<T>(token, method, params);
+
+  for (const { row } of ordered) {
+    const handler = HANDLERS[row.moduleId];
+    if (!handler) continue;
+    try {
+      if (await handler({ update, config: row.config, api, enabled })) return;
+    } catch (e) {
+      // The user blocked the bot (or kicked it from a group): remember it, it is not a feature failure.
+      if (e instanceof TelegramError && e.code === 403 && chat) {
+        await rememberChat(bot.id, chat, true).catch(() => {});
+        return;
+      }
+      const error = e instanceof TelegramError ? e.message : (e as Error).message;
+      console.error("module failed", bot.id, row.moduleId, error);
+      await logActivity({ actor: "bot", action: "module.error", userId: bot.userId, botId: bot.id, details: { module: row.moduleId, error } });
+    }
+  }
+
+  // Nobody handled a button tap: stop the spinner on the user's button.
+  if (update.callback_query) await api("answerCallbackQuery", { callback_query_id: update.callback_query.id }).catch(() => {});
+}
