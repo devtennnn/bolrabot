@@ -1,16 +1,19 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { installModule, setModuleEnabled } from "@/app/actions/modules";
 import { BroadcastPanel } from "@/components/broadcast-panel";
+import { LeadsPanel } from "@/components/leads-panel";
 import { ActionButton, ActionSwitch } from "@/components/controls";
 import { ModuleConfigForm } from "@/components/module-config-form";
 import { ModuleIcon } from "@/components/module-icon";
 import { Card } from "@/components/ui";
 import { db } from "@/db";
-import { botChats, botModules } from "@/db/schema";
+import { botChats, botModules, leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { ownerConnectLink } from "@/lib/leads";
+import { normCommand } from "@/modules/handlers";
 import { getManifest } from "@/modules/manifests";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
@@ -49,6 +52,9 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
   const [subs] = m.panel === "broadcast"
     ? await db.select({ n: count() }).from(botChats).where(and(eq(botChats.botId, bot.id), eq(botChats.type, "private"), eq(botChats.blocked, false)))
     : [{ n: 0 }];
+  const isLeads = m.panel === "leads";
+  const [leadTotal] = isLeads ? await db.select({ n: count() }).from(leads).where(eq(leads.botId, bot.id)) : [{ n: 0 }];
+  const latestLeads = isLeads ? await db.select().from(leads).where(eq(leads.botId, bot.id)).orderBy(desc(leads.createdAt)).limit(50) : [];
 
   return (
     <>
@@ -64,6 +70,18 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           <ActionSwitch checked={row.enabled} action={setModuleEnabled.bind(null, bot.id, m.id)} label={f(t.bot.enable, { name: m.name })} />
         </div>
       </div>
+      {isLeads && (
+        <LeadsPanel
+          t={t}
+          locale={locale}
+          botId={bot.id}
+          connectLink={ownerConnectLink(bot.username, bot.id)}
+          notifyConnected={bot.notifyChatId !== null}
+          leads={latestLeads}
+          total={leadTotal.n}
+          command={normCommand(row.config.command) || "order"}
+        />
+      )}
       {m.panel === "broadcast" && <BroadcastPanel botId={bot.id} subscribers={subs.n} enabled={row.enabled} />}
       <ModuleConfigForm botId={bot.id} moduleId={m.id} initial={row.config} botName={bot.name} username={bot.username} />
     </>

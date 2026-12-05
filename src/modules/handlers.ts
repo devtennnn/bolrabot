@@ -1,5 +1,9 @@
 import "server-only";
-import type { InlineButton, TgCallbackQuery, TgMessage, TgUpdate } from "@/lib/telegram";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { botChats, leads, type ChatState, type LeadAnswer } from "@/db/schema";
+import type { InlineButton, TgCallbackQuery, TgMessage, TgUpdate, TgUser } from "@/lib/telegram";
+import { acceptAnswer, splitChoices, type Question } from "./lead";
 import { fillVariables, type Config } from "./types";
 
 export type Ctx = {
@@ -9,6 +13,8 @@ export type Ctx = {
   api: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
   /** Every enabled feature of this bot, so features can work together (a welcome button opening a menu). */
   enabled: Map<string, Config>;
+  /** The bot the update is for. */
+  bot: { id: string; notifyChatId: number | null };
 };
 
 /** Returns true when the update was fully handled and later features should not see it. */
@@ -204,10 +210,120 @@ const antiLink: Handler = async ({ update, config, api }) => {
   return true;
 };
 
+/* ---------------- Lead form ---------------- */
+/** A form left unanswered for this long is forgotten, so an old step never swallows a new message. */
+const FORM_TTL_MS = 60 * 60 * 1000;
+
+async function loadState(botId: string, chatId: number): Promise<ChatState | null> {
+  const [row] = await db.select({ state: botChats.state }).from(botChats).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId))).limit(1);
+  return row?.state ?? null;
+}
+const saveState = (botId: string, chatId: number, state: ChatState | null) =>
+  db.update(botChats).set({ state }).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId)));
+
+/** The reply keyboard under a question: a share-phone button, the choices, or none. */
+function answerKeyboard(q: Question, config: Config) {
+  if (q.type === "phone")
+    return { keyboard: [[{ text: String(config.phoneButton || "📱"), request_contact: true }]], resize_keyboard: true, one_time_keyboard: true };
+  const choices = splitChoices(q.choices);
+  if (q.type === "choice" && choices.length) {
+    const keyboard: { text: string }[][] = [];
+    for (let i = 0; i < choices.length; i += 2) keyboard.push(choices.slice(i, i + 2).map((text) => ({ text })));
+    return { keyboard, resize_keyboard: true, one_time_keyboard: true };
+  }
+  return { remove_keyboard: true };
+}
+
+const personName = (u: TgUser) => [u.first_name, u.last_name].filter(Boolean).join(" ");
+
+/**
+ * Asks the configured questions one at a time in a private chat, then saves the answers as a lead and tells the owner.
+ * Starts on its command, on "/start <command>" (a t.me link), or on a Welcome/Menu button that opens that command.
+ */
+const leadForm: Handler = async ({ update, config, api, bot }) => {
+  const cmd = normCommand(config.command) || "order";
+  const questions = ((config.questions as Question[] | undefined) ?? []).filter((q) => String(q.text ?? "").trim());
+  if (!questions.length) return false;
+
+  const ask = (chatId: number, i: number) =>
+    api("sendMessage", { chat_id: chatId, text: String(questions[i].text), reply_markup: answerKeyboard(questions[i], config) });
+  const start = async (chatId: number, from: TgUser) => {
+    const intro = fillVariables(String(config.intro ?? ""), { first_name: from.first_name, username: from.username });
+    if (intro.trim()) await api("sendMessage", { chat_id: chatId, text: intro });
+    await saveState(bot.id, chatId, { form: "lead", step: 0, answers: [], at: Date.now() });
+    await ask(chatId, 0);
+  };
+
+  const q = update.callback_query;
+  if (q) {
+    if (q.message?.chat.type !== "private" || q.data?.slice(2) !== cmd || !/^[mn]:/.test(q.data)) return false;
+    await api("answerCallbackQuery", { callback_query_id: q.id });
+    await start(q.message.chat.id, q.from);
+    return true;
+  }
+
+  const m = update.message;
+  if (!m?.from || m.chat.type !== "private") return false;
+  const command = commandOf(m.text);
+  const payload = command === "start" ? (m.text ?? "").trim().split(/\s+/)[1]?.toLowerCase() : undefined;
+  if (command === cmd || payload === cmd) {
+    await start(m.chat.id, m.from);
+    return true;
+  }
+
+  const state = await loadState(bot.id, m.chat.id);
+  if (state?.form !== "lead") return false;
+  const question = questions[state.step];
+  if (!question || Date.now() - state.at > FORM_TTL_MS) {
+    await saveState(bot.id, m.chat.id, null);
+    return false;
+  }
+  if (command === "cancel") {
+    await saveState(bot.id, m.chat.id, null);
+    await api("sendMessage", { chat_id: m.chat.id, text: String(config.cancelled || "OK"), reply_markup: { remove_keyboard: true } });
+    return true;
+  }
+  if (command) {
+    // Any other command leaves the form and is handled as usual.
+    await saveState(bot.id, m.chat.id, null);
+    return false;
+  }
+
+  const answer = acceptAnswer(question, m);
+  if (answer === null) {
+    if (String(config.retry ?? "").trim()) await api("sendMessage", { chat_id: m.chat.id, text: String(config.retry) });
+    await ask(m.chat.id, state.step);
+    return true;
+  }
+  const answers: LeadAnswer[] = [...state.answers, { q: String(question.text).trim(), a: answer }];
+  if (state.step + 1 < questions.length) {
+    await saveState(bot.id, m.chat.id, { form: "lead", step: state.step + 1, answers, at: Date.now() });
+    await ask(m.chat.id, state.step + 1);
+    return true;
+  }
+
+  await saveState(bot.id, m.chat.id, null);
+  const name = personName(m.from);
+  await db.insert(leads).values({ botId: bot.id, chatId: m.chat.id, name, username: m.from.username ?? null, answers });
+  const done = fillVariables(String(config.done ?? ""), varsOf(m));
+  await api("sendMessage", { chat_id: m.chat.id, text: done.trim() || "✅", reply_markup: { remove_keyboard: true } });
+
+  if (bot.notifyChatId) {
+    const who = name + (m.from.username ? ` (@${m.from.username})` : "");
+    const lines = answers.map((x) => `${x.q}\n➜ ${x.a}`).join("\n\n");
+    // Owner notification failures (e.g. the owner blocked the bot) must not fail the customer's form.
+    await api("sendMessage", { chat_id: bot.notifyChatId, text: `📝 New lead · ទិន្នន័យថ្មី\n👤 ${who}\n\n${lines}`.slice(0, 4096) }).catch((e) =>
+      console.error("lead notify failed", bot.id, (e as Error).message),
+    );
+  }
+  return true;
+};
+
 export const HANDLERS: Record<string, Handler | undefined> = {
   welcome,
   inline_menu: inlineMenu,
   auto_reply: autoReply,
   anti_link: antiLink,
+  lead_form: leadForm,
   broadcast: undefined, // dashboard-only feature
 };

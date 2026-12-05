@@ -41,6 +41,8 @@ export const bots = pgTable(
     lastError: text("last_error"),
     updatesCount: integer("updates_count").notNull().default(0),
     lastUpdateAt: ts("last_update_at"),
+    /** The owner's private chat with this bot, linked from the dashboard; receives notifications such as new leads. */
+    notifyChatId: bigint("notify_chat_id", { mode: "number" }),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("bots_tg_bot_id").on(t.tgBotId), index("bots_user").on(t.userId)],
@@ -71,10 +73,30 @@ export const botChats = pgTable(
     title: text("title").notNull().default(""),
     username: text("username"),
     blocked: boolean("blocked").notNull().default(false),
+    /** A conversation in progress with this chat, e.g. which lead-form question comes next. */
+    state: jsonb("state").$type<ChatState>(),
     firstSeen: ts("first_seen").notNull().defaultNow(),
     lastSeen: ts("last_seen").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("bot_chats_bot_chat").on(t.botId, t.chatId)],
+);
+
+export type LeadAnswer = { q: string; a: string };
+export type ChatState = { form: "lead"; step: number; answers: LeadAnswer[]; at: number };
+
+/** Answers collected by the Lead Form feature. */
+export const leads = pgTable(
+  "leads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    name: text("name").notNull().default(""),
+    username: text("username"),
+    answers: jsonb("answers").$type<LeadAnswer[]>().notNull().default([]),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("leads_bot_time").on(t.botId, t.createdAt)],
 );
 
 export const activityLogs = pgTable(
@@ -126,3 +148,4 @@ export type Bot = typeof bots.$inferSelect;
 export type BotModule = typeof botModules.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
+export type Lead = typeof leads.$inferSelect;

@@ -43,6 +43,7 @@ export type TgMessage = {
   entities?: { type: string; offset: number; length: number }[];
   caption_entities?: { type: string; offset: number; length: number }[];
   new_chat_members?: TgUser[];
+  contact?: { phone_number: string; first_name?: string; user_id?: number };
 };
 export type TgCallbackQuery = { id: string; from: TgUser; message?: TgMessage; data?: string };
 export type TgUpdate = {
