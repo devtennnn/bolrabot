@@ -1,9 +1,11 @@
 import "server-only";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max } from "drizzle-orm";
 import { db } from "@/db";
-import { botChats, leads, supportMessages, type ChatState, type LeadAnswer } from "@/db/schema";
+import { botChats, images, leads, orders, products, supportMessages, type Cart, type ChatState, type LeadAnswer, type Order } from "@/db/schema";
+import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/lib/orders";
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
+import { cartCount, cartItems, cleanCart, fill, itemLines, itemsTotal, money, shopText, type Currency, type ShopText } from "./shop";
 import { fillVariables, type Config } from "./types";
 
 export type Ctx = {
@@ -428,12 +430,371 @@ export async function ownerReply({ update, api, bot }: Pick<Ctx, "update" | "api
   return true;
 }
 
+/* ---------------- Shop ---------------- */
+const CHECKOUT_TTL_MS = 60 * 60 * 1000;
+const RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
+
+type ShopProduct = { id: string; name: string; description: string; price: string; imageId: string | null };
+
+const loadProducts = (botId: string): Promise<ShopProduct[]> =>
+  db
+    .select({ id: products.id, name: products.name, description: products.description, price: products.price, imageId: products.imageId })
+    .from(products)
+    .where(and(eq(products.botId, botId), eq(products.active, true)))
+    .orderBy(asc(products.createdAt));
+
+async function loadQrId(botId: string) {
+  const [qr] = await db.select({ id: images.id }).from(images).where(and(eq(images.botId, botId), eq(images.kind, "qr"))).orderBy(desc(images.createdAt)).limit(1);
+  return qr?.id ?? null;
+}
+
+async function loadCart(botId: string, chatId: number, list: ShopProduct[]): Promise<Cart> {
+  const [row] = await db.select({ cart: botChats.cart }).from(botChats).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId))).limit(1);
+  return cleanCart(row?.cart, new Set(list.map((p) => p.id)));
+}
+const saveCart = (botId: string, chatId: number, cart: Cart | null) =>
+  db.update(botChats).set({ cart }).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId)));
+
+type View = { text: string; reply_markup: { inline_keyboard: InlineButton[][] } };
+
+function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText, cur: Currency): View {
+  if (!list.length) return { text: L.empty, reply_markup: { inline_keyboard: [] } };
+  const kb: InlineButton[][] = list.map((p) => [{ text: `${p.name} · ${money(p.price, cur)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
+  const n = cartCount(cart);
+  if (n) kb.push([{ text: fill(L.cart, { n }), callback_data: "s:c" }]);
+  return { text: intro.trim() || "🛍", reply_markup: { inline_keyboard: kb } };
+}
+
+function cartView(list: ShopProduct[], cart: Cart, L: ShopText, cur: Currency): View {
+  const items = cartItems(cart, list);
+  if (!items.length) return { text: L.cartEmpty, reply_markup: { inline_keyboard: [[{ text: L.menu, callback_data: "s:l" }]] } };
+  const total = itemsTotal(items);
+  const kb: InlineButton[][] = items.map((i) => [
+    { text: "➖", callback_data: `s:-:${i.id}` },
+    { text: `${i.qty} × ${i.name}`.slice(0, 40), callback_data: "s:c" },
+    { text: "➕", callback_data: `s:+:${i.id}` },
+  ]);
+  kb.push([{ text: L.clear, callback_data: "s:e" }, { text: L.menu, callback_data: "s:l" }]);
+  kb.push([{ text: fill(L.checkout, { total: money(total, cur) }), callback_data: "s:k" }]);
+  return { text: `${L.cartTitle}\n\n${itemLines(items, cur)}\n\n${L.total}: ${money(total, cur)}`, reply_markup: { inline_keyboard: kb } };
+}
+
+const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText) => {
+  const n = cartCount(cart);
+  return {
+    inline_keyboard: [
+      [{ text: L.addToCart, callback_data: `s:a:${p.id}` }],
+      [{ text: L.menu, callback_data: "s:l" }, ...(n ? [{ text: fill(L.cart, { n }), callback_data: "s:c" }] : [])],
+    ],
+  };
+};
+
+const phoneKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.phoneButton, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true });
+const addressKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.locationButton, request_location: true }]], resize_keyboard: true, one_time_keyboard: true });
+
+/**
+ * A product list, cart and checkout inside the chat. Customers pay with the owner's own bank KHQR (then send a
+ * screenshot the owner checks) or cash on delivery. The owner handles each order with buttons in their own chat.
+ */
+const shop: Handler = async ({ update, config, api, bot }) => {
+  const L = shopText(config.lang);
+  const cur: Currency = config.currency === "KHR" ? "KHR" : "USD";
+  const cmd = normCommand(config.command) || "shop";
+  const intro = String(config.intro ?? "");
+
+  /** Shows a view in place of a text message, or as a new message under a photo. */
+  const show = async (q: TgCallbackQuery, view: View) => {
+    const msg = q.message!;
+    if (msg.text !== undefined) await api("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, ...view }).catch(() => {});
+    else await api("sendMessage", { chat_id: msg.chat.id, ...view });
+  };
+
+  const placeOrder = async (chatId: number, from: TgUser, state: Extract<ChatState, { form: "checkout" }>, method: "khqr" | "cod", qrId: string | null) => {
+    const list = await loadProducts(bot.id);
+    const items = cartItems(await loadCart(bot.id, chatId, list), list);
+    if (!items.length) {
+      await saveState(bot.id, chatId, null);
+      await api("sendMessage", { chat_id: chatId, text: L.cartEmpty, reply_markup: { remove_keyboard: true } });
+      return;
+    }
+    const values = {
+      botId: bot.id,
+      chatId,
+      name: personName(from),
+      username: from.username ?? null,
+      phone: state.phone ?? "",
+      address: state.address ?? "",
+      items,
+      total: itemsTotal(items),
+      currency: cur,
+      payment: method,
+      status: method === "khqr" ? ("awaiting_payment" as const) : ("new" as const),
+    };
+    let order: Order | undefined;
+    for (let attempt = 0; !order && attempt < 3; attempt++) {
+      const [last] = await db.select({ n: max(orders.number) }).from(orders).where(eq(orders.botId, bot.id));
+      // Two orders at the same moment may pick the same number: the unique index refuses one, which then retries.
+      [order] = await db.insert(orders).values({ ...values, number: (last?.n ?? 0) + 1 }).onConflictDoNothing().returning();
+    }
+    if (!order) throw new Error("could not number the order");
+    await saveCart(bot.id, chatId, null);
+    await saveState(bot.id, chatId, method === "khqr" ? { form: "receipt", orderId: order.id, at: Date.now() } : null);
+
+    if (bot.notifyChatId) {
+      const sent = await api<{ message_id: number }>("sendMessage", { chat_id: bot.notifyChatId, text: ownerOrderText(order, L), reply_markup: ownerButtons(order, L) }).catch((e) => {
+        console.error("order owner notify", bot.id, (e as Error).message);
+        return null;
+      });
+      if (sent?.message_id) await db.update(orders).set({ ownerMessageId: sent.message_id }).where(eq(orders.id, order.id));
+    }
+    const total = money(order.total, cur);
+    if (method === "khqr" && qrId) await sendImage(api, chatId, qrId, { caption: fill(L.khqrCaption, { n: order.number, total }) });
+    else await api("sendMessage", { chat_id: chatId, text: fill(L.codPlaced, { n: order.number, total }) });
+  };
+
+  /** After phone (and address): the summary, then the payment choice or the order itself. */
+  const toPayment = async (chatId: number, from: TgUser, state: Extract<ChatState, { form: "checkout" }>) => {
+    const list = await loadProducts(bot.id);
+    const items = cartItems(await loadCart(bot.id, chatId, list), list);
+    const details = [state.phone && `📱 ${L.phone}: ${state.phone}`, state.address && `📍 ${L.address}: ${state.address}`].filter(Boolean).join("\n");
+    await api("sendMessage", {
+      chat_id: chatId,
+      text: `${L.summary}\n\n${itemLines(items, cur)}\n${L.total}: ${money(itemsTotal(items), cur)}${details ? "\n\n" + details : ""}`,
+      reply_markup: { remove_keyboard: true },
+    });
+    const qrId = config.payKhqr === false ? null : await loadQrId(bot.id);
+    const methods = [...(qrId ? (["khqr"] as const) : []), ...(config.payCod !== false ? (["cod"] as const) : [])];
+    if (!methods.length) {
+      await saveState(bot.id, chatId, null);
+      await api("sendMessage", { chat_id: chatId, text: L.noQr });
+      return;
+    }
+    if (methods.length === 1) return placeOrder(chatId, from, state, methods[0], qrId);
+    await saveState(bot.id, chatId, { ...state, step: "pay", at: Date.now() });
+    await api("sendMessage", {
+      chat_id: chatId,
+      text: L.askPay,
+      reply_markup: { inline_keyboard: [[{ text: L.payKhqr, callback_data: "s:m:khqr" }], [{ text: L.payCod, callback_data: "s:m:cod" }]] },
+    });
+  };
+
+  const q = update.callback_query;
+  if (q) {
+    const data = q.data ?? "";
+    const msg = q.message;
+    if (!msg) return false;
+    // A Welcome or Menu button set to open this shop's command.
+    if (/^[mn]:/.test(data) && data.slice(2) === cmd) {
+      if (msg.chat.type !== "private") return false;
+      await api("answerCallbackQuery", { callback_query_id: q.id });
+      const list = await loadProducts(bot.id);
+      const view = catalogView(list, await loadCart(bot.id, msg.chat.id, list), intro, L, cur);
+      if (data.startsWith("n:")) await show(q, view);
+      else await api("sendMessage", { chat_id: msg.chat.id, ...view });
+      return true;
+    }
+    if (!data.startsWith("s:")) return false;
+    const [, op, arg, id] = data.split(":");
+
+    // The owner's buttons on an order, only from the owner's own chat.
+    if (op === "o") {
+      if (msg.chat.id !== bot.notifyChatId) {
+        await api("answerCallbackQuery", { callback_query_id: q.id });
+        return true;
+      }
+      const action = ({ c: "confirm", d: "done", x: "cancel" } as const)[arg as "c" | "d" | "x"];
+      const [order] = action && id ? await db.select().from(orders).where(and(eq(orders.id, id), eq(orders.botId, bot.id))).limit(1) : [];
+      const updated = order ? await changeOrderStatus(api, order, action, L, bot.notifyChatId) : null;
+      await api("answerCallbackQuery", {
+        callback_query_id: q.id,
+        text: updated ? fill(L.owner.updated, { n: updated.number, status: L.owner.status[updated.status] }) : L.owner.already,
+      });
+      // The tapped message may be the payment screenshot rather than the order message: update its buttons too.
+      const current = updated ?? order;
+      if (current && msg.message_id !== current.ownerMessageId)
+        await api("editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: ownerButtons(current, L) }).catch(() => {});
+      return true;
+    }
+
+    // "a" and "k" answer with a short notice of their own.
+    if (op !== "a" && op !== "k") await api("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
+    if (msg.chat.type !== "private") return true;
+    const chatId = msg.chat.id;
+    const list = await loadProducts(bot.id);
+    const cart = await loadCart(bot.id, chatId, list);
+    const product = arg ? list.find((p) => p.id === arg) : undefined;
+
+    switch (op) {
+      case "l": {
+        if (msg.text === undefined) await api("deleteMessage", { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
+        await show(q, catalogView(list, cart, intro, L, cur));
+        return true;
+      }
+      case "v": {
+        if (!product) {
+          await show(q, catalogView(list, cart, intro, L, cur));
+          return true;
+        }
+        const caption = `${product.name}\n${money(product.price, cur)}${product.description ? "\n\n" + product.description : ""}`;
+        const sent = product.imageId
+          ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L) }).catch(() => null)
+          : null;
+        if (!sent) await show(q, { text: caption, reply_markup: productKeyboard(product, cart, L) });
+        return true;
+      }
+      case "a": {
+        if (!product) {
+          await api("answerCallbackQuery", { callback_query_id: q.id, text: L.unavailable });
+          return true;
+        }
+        cart[product.id] = Math.min(99, (cart[product.id] ?? 0) + 1);
+        await saveCart(bot.id, chatId, cart);
+        await api("answerCallbackQuery", { callback_query_id: q.id, text: `${L.added} · ${fill(L.cart, { n: cartCount(cart) })}` });
+        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L) }).catch(() => {});
+        return true;
+      }
+      case "+":
+      case "-": {
+        if (product) {
+          const qty = (cart[product.id] ?? 0) + (op === "+" ? 1 : -1);
+          if (qty > 0) cart[product.id] = Math.min(99, qty);
+          else delete cart[product.id];
+          await saveCart(bot.id, chatId, cart);
+        }
+        await show(q, cartView(list, cart, L, cur));
+        return true;
+      }
+      case "c":
+        await show(q, cartView(list, cart, L, cur));
+        return true;
+      case "e":
+        await saveCart(bot.id, chatId, null);
+        await show(q, catalogView(list, {}, intro, L, cur));
+        return true;
+      case "k": {
+        if (!cartCount(cart)) {
+          await api("answerCallbackQuery", { callback_query_id: q.id, text: L.cartEmpty });
+          return true;
+        }
+        await api("answerCallbackQuery", { callback_query_id: q.id });
+        await saveState(bot.id, chatId, { form: "checkout", step: "phone", at: Date.now() });
+        await api("sendMessage", { chat_id: chatId, text: L.askPhone, reply_markup: phoneKeyboard(L) });
+        return true;
+      }
+      case "m": {
+        const state = await loadState(bot.id, chatId);
+        if (state?.form !== "checkout" || state.step !== "pay" || (arg !== "khqr" && arg !== "cod")) return true;
+        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+        await placeOrder(chatId, q.from, state, arg, arg === "khqr" ? await loadQrId(bot.id) : null);
+        return true;
+      }
+    }
+    return true;
+  }
+
+  const m = update.message;
+  if (!m?.from || m.chat.type !== "private") return false;
+  const command = commandOf(m.text);
+  const payload = command === "start" ? (m.text ?? "").trim().split(/\s+/)[1]?.toLowerCase() : undefined;
+  if (command === cmd || payload === cmd) {
+    const list = await loadProducts(bot.id);
+    await api("sendMessage", { chat_id: m.chat.id, ...catalogView(list, await loadCart(bot.id, m.chat.id, list), intro, L, cur) });
+    return true;
+  }
+
+  const state = await loadState(bot.id, m.chat.id);
+  if (state?.form === "checkout") {
+    if (Date.now() - state.at > CHECKOUT_TTL_MS) {
+      await saveState(bot.id, m.chat.id, null);
+      return false;
+    }
+    if (command === "cancel") {
+      await saveState(bot.id, m.chat.id, null);
+      await api("sendMessage", { chat_id: m.chat.id, text: fill(L.cancelledCheckout, { cmd }), reply_markup: { remove_keyboard: true } });
+      return true;
+    }
+    if (command) {
+      await saveState(bot.id, m.chat.id, null);
+      return false;
+    }
+    if (state.step === "phone") {
+      const phone = acceptAnswer({ text: "", type: "phone" }, m);
+      if (phone === null) {
+        await api("sendMessage", { chat_id: m.chat.id, text: L.badPhone, reply_markup: phoneKeyboard(L) });
+        return true;
+      }
+      if (config.askAddress !== false) {
+        await saveState(bot.id, m.chat.id, { form: "checkout", step: "address", phone, at: Date.now() });
+        await api("sendMessage", { chat_id: m.chat.id, text: L.askAddress, reply_markup: addressKeyboard(L) });
+        return true;
+      }
+      await toPayment(m.chat.id, m.from, { ...state, phone });
+      return true;
+    }
+    if (state.step === "address") {
+      const loc = m.location as { latitude?: number; longitude?: number } | undefined;
+      const address = loc?.latitude !== undefined ? `https://maps.google.com/?q=${loc.latitude},${loc.longitude}` : (m.text ?? "").trim().slice(0, 500);
+      if (!address) {
+        await api("sendMessage", { chat_id: m.chat.id, text: L.askAddress, reply_markup: addressKeyboard(L) });
+        return true;
+      }
+      await toPayment(m.chat.id, m.from, { ...state, address });
+      return true;
+    }
+    // Waiting for the payment choice: show the buttons again.
+    await api("sendMessage", {
+      chat_id: m.chat.id,
+      text: L.askPay,
+      reply_markup: { inline_keyboard: [[{ text: L.payKhqr, callback_data: "s:m:khqr" }], [{ text: L.payCod, callback_data: "s:m:cod" }]] },
+    });
+    return true;
+  }
+
+  if (state?.form === "receipt") {
+    const [order] = await db.select().from(orders).where(and(eq(orders.id, state.orderId), eq(orders.botId, bot.id))).limit(1);
+    if (!order || !["awaiting_payment", "verifying"].includes(order.status) || Date.now() - state.at > RECEIPT_TTL_MS) {
+      await saveState(bot.id, m.chat.id, null);
+      return false;
+    }
+    if (command) {
+      // The order stays open: the owner can still confirm it once the customer pays.
+      await saveState(bot.id, m.chat.id, null);
+      if (command !== "cancel") return false;
+      await api("sendMessage", { chat_id: m.chat.id, text: "👍" });
+      return true;
+    }
+    if (!m.photo && !m.document) {
+      await api("sendMessage", { chat_id: m.chat.id, text: fill(L.askReceipt, { n: order.number }) });
+      return true;
+    }
+    await saveState(bot.id, m.chat.id, null);
+    const [updated] = await db.update(orders).set({ status: "verifying", updatedAt: new Date() }).where(eq(orders.id, order.id)).returning();
+    if (bot.notifyChatId) {
+      const owner = bot.notifyChatId;
+      await api("copyMessage", {
+        chat_id: owner,
+        from_chat_id: m.chat.id,
+        message_id: m.message_id,
+        caption: fill(L.owner.receipt, { n: order.number, total: money(order.total, cur) }),
+        reply_markup: ownerButtons(updated, L),
+        ...(order.ownerMessageId ? { reply_parameters: { message_id: order.ownerMessageId, allow_sending_without_reply: true } } : {}),
+      }).catch((e) => console.error("receipt forward", bot.id, (e as Error).message));
+      if (order.ownerMessageId)
+        await api("editMessageText", { chat_id: owner, message_id: order.ownerMessageId, text: ownerOrderText(updated, L), reply_markup: ownerButtons(updated, L) }).catch(() => {});
+    }
+    await api("sendMessage", { chat_id: m.chat.id, text: fill(L.receiptThanks, { n: order.number }) });
+    return true;
+  }
+  return false;
+};
+
 export const HANDLERS: Record<string, Handler | undefined> = {
   welcome,
   inline_menu: inlineMenu,
   auto_reply: autoReply,
   anti_link: antiLink,
   lead_form: leadForm,
+  shop,
   live_chat: liveChat,
   broadcast: undefined, // dashboard-only feature
 };

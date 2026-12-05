@@ -1,7 +1,7 @@
-import { ClipboardList, Hand, Headset, LayoutGrid, Megaphone, MessageSquareReply, Puzzle, ShieldCheck, type LucideProps } from "lucide-react";
+import { ClipboardList, Hand, Headset, LayoutGrid, Megaphone, MessageSquareReply, Puzzle, ShieldCheck, ShoppingBag, type LucideProps } from "lucide-react";
 import { cn } from "./ui";
 
-const ICONS = { ClipboardList, Hand, Headset, LayoutGrid, Megaphone, MessageSquareReply, ShieldCheck } as const;
+const ICONS = { ClipboardList, Hand, Headset, LayoutGrid, Megaphone, MessageSquareReply, ShieldCheck, ShoppingBag } as const;
 
 const TINTS: Record<string, string> = {
   welcome: "from-amber-400 to-orange-500 shadow-orange-500/25",
@@ -9,6 +9,7 @@ const TINTS: Record<string, string> = {
   auto_reply: "from-emerald-400 to-teal-500 shadow-emerald-500/25",
   anti_link: "from-rose-400 to-pink-500 shadow-rose-500/25",
   lead_form: "from-sky-400 to-cyan-500 shadow-sky-500/25",
+  shop: "from-lime-400 to-green-600 shadow-green-500/25",
   live_chat: "from-pink-400 to-fuchsia-500 shadow-fuchsia-500/25",
   broadcast: "from-violet-400 to-purple-500 shadow-violet-500/25",
 };
