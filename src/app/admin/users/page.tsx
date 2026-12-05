@@ -2,13 +2,17 @@ import { count, desc, eq, ilike, or } from "drizzle-orm";
 import { Search } from "lucide-react";
 import { grantDays, setUserRole, setUserStatus } from "@/app/actions/admin";
 import { ActionButton } from "@/components/controls";
-import { Badge, Card, Input, PageHeader, fmtDate, timeAgo } from "@/components/ui";
+import { Badge, Card, Input, PageHeader } from "@/components/ui";
+import { f, fmtDate, timeAgo } from "@/i18n";
+import { getT } from "@/i18n/server";
 import { db } from "@/db";
 import { bots, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 
 export default async function AdminUsers({ searchParams }: PageProps<"/admin/users">) {
   const admin = await requireAdmin();
+  const { t, locale } = await getT();
+  const A = t.admin;
   const q = String((await searchParams).q ?? "").trim().slice(0, 100);
   const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
   const rows = await db
@@ -26,17 +30,17 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
 
   return (
     <>
-      <PageHeader title="Users" description={`${rows.length} account${rows.length === 1 ? "" : "s"}${q ? ` matching “${q}”` : ""}`} />
+      <PageHeader title={A.usersTitle} description={f(A.accounts, { n: rows.length }) + (q ? f(A.matching, { q }) : "")} />
       <form className="relative mb-4 max-w-sm">
         <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-        <Input name="q" defaultValue={q} placeholder="Search by email or name" className="pl-10" />
+        <Input name="q" defaultValue={q} placeholder={A.search} className="pl-10" />
       </form>
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
           <thead className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
             <tr>
-              <th className="px-5 py-3 font-medium">User</th><th className="px-3 py-3 font-medium">Plan</th><th className="px-3 py-3 font-medium">Bots</th>
-              <th className="px-3 py-3 font-medium">Joined</th><th className="px-3 py-3 font-medium">Last sign-in</th><th className="px-5 py-3 text-right font-medium">Actions</th>
+              <th className="px-5 py-3 font-medium">{A.colUser}</th><th className="px-3 py-3 font-medium">{A.colPlan}</th><th className="px-3 py-3 font-medium">{A.colBots}</th>
+              <th className="px-3 py-3 font-medium">{A.colJoined}</th><th className="px-3 py-3 font-medium">{A.colLastLogin}</th><th className="px-5 py-3 text-right font-medium">{A.colActions}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -48,35 +52,35 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2 font-medium text-slate-900">
                       {u.name || "—"}
-                      {u.role === "admin" && <Badge tone="violet">admin</Badge>}
-                      {u.status === "suspended" && <Badge tone="red">suspended</Badge>}
+                      {u.role === "admin" && <Badge tone="violet">{A.roleAdmin}</Badge>}
+                      {u.status === "suspended" && <Badge tone="red">{A.suspended}</Badge>}
                     </div>
                     <div className="text-xs text-slate-500">{u.email}</div>
                   </td>
                   <td className="px-3 py-3">
-                    <Badge tone={active ? "green" : "slate"}>{active ? `until ${fmtDate(u.planUntil)}` : "inactive"}</Badge>
+                    <Badge tone={active ? "green" : "slate"}>{active ? f(A.until, { d: fmtDate(u.planUntil, locale) }) : A.inactive}</Badge>
                   </td>
                   <td className="px-3 py-3 tabular-nums">{u.bots}</td>
-                  <td className="px-3 py-3 text-slate-500">{fmtDate(u.createdAt)}</td>
-                  <td className="px-3 py-3 text-slate-500">{timeAgo(u.lastLoginAt)}</td>
+                  <td className="px-3 py-3 text-slate-500">{fmtDate(u.createdAt, locale)}</td>
+                  <td className="px-3 py-3 text-slate-500">{timeAgo(u.lastLoginAt, t)}</td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1.5">
-                      <ActionButton action={grantDays.bind(null, u.id, 30)} confirm={`Give ${u.email} 30 free days?`}>+30 days</ActionButton>
+                      <ActionButton action={grantDays.bind(null, u.id, 30)} confirm={f(A.grantConfirm, { e: u.email })}>{A.plus30}</ActionButton>
                       {!self && (
                         <>
                           <ActionButton
                             action={setUserRole.bind(null, u.id, u.role === "admin" ? "user" : "admin")}
-                            confirm={u.role === "admin" ? `Remove admin rights from ${u.email}?` : `Make ${u.email} an admin? They will see this panel.`}
+                            confirm={f(u.role === "admin" ? A.removeAdminConfirm : A.makeAdminConfirm, { e: u.email })}
                             variant="ghost"
                           >
-                            {u.role === "admin" ? "Remove admin" : "Make admin"}
+                            {u.role === "admin" ? A.removeAdmin : A.makeAdmin}
                           </ActionButton>
                           {u.status === "active" ? (
-                            <ActionButton action={setUserStatus.bind(null, u.id, "suspended")} confirm={`Suspend ${u.email}? They will be signed out and their bots stop.`} variant="danger">
-                              Suspend
+                            <ActionButton action={setUserStatus.bind(null, u.id, "suspended")} confirm={f(A.suspendConfirm, { e: u.email })} variant="danger">
+                              {A.suspend}
                             </ActionButton>
                           ) : (
-                            <ActionButton action={setUserStatus.bind(null, u.id, "active")}>Re-activate</ActionButton>
+                            <ActionButton action={setUserStatus.bind(null, u.id, "active")}>{A.reactivate}</ActionButton>
                           )}
                         </>
                       )}

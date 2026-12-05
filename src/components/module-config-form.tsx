@@ -4,6 +4,8 @@ import { Check, ChevronDown, Loader2, Plus, RotateCcw, Trash2 } from "lucide-rea
 import { useId, useMemo, useState, useTransition } from "react";
 import { saveModuleConfig } from "@/app/actions/modules";
 import { getManifest } from "@/modules/manifests";
+import { f } from "@/i18n";
+import { useLocale, useT } from "@/i18n/client";
 import { isShown, type Config, type Field } from "@/modules/types";
 import { Switch } from "./controls";
 import { TelegramChat } from "./telegram-chat";
@@ -67,6 +69,7 @@ function summary(item: Config) {
 }
 
 function ListEditor({ field, value, onChange }: { field: Extract<Field, { type: "list" }>; value: Config[]; onChange: (v: Config[]) => void }) {
+  const t = useT().form;
   const [open, setOpen] = useState<number | null>(value.length ? 0 : null);
   const update = (i: number, item: Config) => onChange(value.map((v, j) => (j === i ? item : v)));
   const remove = (i: number) => {
@@ -93,7 +96,7 @@ function ListEditor({ field, value, onChange }: { field: Extract<Field, { type: 
                 <span className="text-xs font-semibold text-slate-400">{field.itemLabel} {i + 1}</span>
                 <span className="truncate text-sm text-slate-700">{summary(item)}</span>
               </button>
-              <button type="button" onClick={() => remove(i)} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${field.itemLabel}`}>
+              <button type="button" onClick={() => remove(i)} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={f(t.remove, { item: field.itemLabel })}>
                 <Trash2 className="size-3.5" />
               </button>
             </div>
@@ -117,7 +120,7 @@ function ListEditor({ field, value, onChange }: { field: Extract<Field, { type: 
           onClick={add}
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-2.5 text-sm font-medium text-slate-500 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600"
         >
-          <Plus className="size-4" /> Add {field.itemLabel.toLowerCase()}
+          <Plus className="size-4" /> {f(t.add, { item: field.itemLabel.toLowerCase() })}
         </button>
       )}
     </div>
@@ -137,7 +140,8 @@ export function ModuleConfigForm({
   botName: string;
   username: string;
 }) {
-  const manifest = getManifest(moduleId)!;
+  const t = useT().form;
+  const manifest = getManifest(moduleId, useLocale())!;
   const [config, setConfig] = useState<Config>(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -151,8 +155,8 @@ export function ModuleConfigForm({
       const r = await saveModuleConfig(botId, moduleId, JSON.stringify(config));
       if (r.ok) {
         setSaved(JSON.stringify(config));
-        setStatus({ ok: true, text: "Saved — your bot is using it now." });
-      } else setStatus({ ok: false, text: r.error ?? "Could not save" });
+        setStatus({ ok: true, text: t.saved });
+      } else setStatus({ ok: false, text: r.error ?? t.couldNotSave });
       setTimeout(() => setStatus(null), 3500);
     });
 
@@ -166,10 +170,10 @@ export function ModuleConfigForm({
         </div>
         <div className="sticky bottom-4 mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-lg shadow-slate-200/50 backdrop-blur">
           <Button onClick={save} disabled={pending || !dirty}>
-            {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save changes
+            {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} {t.save}
           </Button>
           <Button variant="ghost" onClick={() => setConfig(manifest.defaults)} disabled={pending}>
-            <RotateCcw className="size-4" /> Reset to example
+            <RotateCcw className="size-4" /> {t.reset}
           </Button>
           <AnimatePresence>
             {status ? (
@@ -177,7 +181,7 @@ export function ModuleConfigForm({
                 {status.text}
               </motion.span>
             ) : (
-              dirty && <span className="text-sm text-amber-600">Unsaved changes</span>
+              dirty && <span className="text-sm text-amber-600">{t.unsaved}</span>
             )}
           </AnimatePresence>
         </div>
@@ -185,8 +189,8 @@ export function ModuleConfigForm({
 
       <div className="lg:sticky lg:top-8 lg:self-start">
         <div className="mb-3 flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>Live preview</span>
-          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> Updates as you type</span>
+          <span>{t.preview}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> {t.previewLive}</span>
         </div>
         <TelegramChat botName={botName} username={username} messages={preview} className="h-[520px]" />
       </div>

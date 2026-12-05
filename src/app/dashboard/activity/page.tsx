@@ -5,12 +5,17 @@ import { buttonClass, Card, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { activityLogs, bots } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { getT } from "@/i18n/server";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Activity" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT()).t.meta.activity };
+}
 const PAGE = 30;
 
 export default async function ActivityPage({ searchParams }: PageProps<"/dashboard/activity">) {
   const user = await requireUser();
+  const { t, locale } = await getT();
   const before = Number((await searchParams).before) || 0;
   const rows = await db
     .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, botUsername: bots.username })
@@ -24,13 +29,13 @@ export default async function ActivityPage({ searchParams }: PageProps<"/dashboa
 
   return (
     <>
-      <PageHeader title="Activity log" description="Everything that happened on your account and bots." />
+      <PageHeader title={t.activity.title} description={t.activity.description} />
       <Card>
-        <ActivityList rows={list} />
+        <ActivityList rows={list} locale={locale} />
       </Card>
       <div className="mt-4 flex justify-end gap-2">
-        {before > 0 && <Link href="/dashboard/activity" className={buttonClass("secondary", "sm")}>Newest</Link>}
-        {more && <Link href={`/dashboard/activity?before=${list[list.length - 1].id}`} className={buttonClass("secondary", "sm")}>Older →</Link>}
+        {before > 0 && <Link href="/dashboard/activity" className={buttonClass("secondary", "sm")}>{t.activity.newest}</Link>}
+        {more && <Link href={`/dashboard/activity?before=${list[list.length - 1].id}`} className={buttonClass("secondary", "sm")}>{t.activity.older}</Link>}
       </div>
     </>
   );

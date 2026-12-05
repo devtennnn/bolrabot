@@ -1,7 +1,7 @@
 import { Activity, Bot, CreditCard, LogIn, Puzzle, Shield, UserPlus, type LucideIcon } from "lucide-react";
-import { ACTION_LABELS } from "@/lib/activity";
+import { dicts, f, fmtDateTime, timeAgo, type Locale } from "@/i18n";
 import { getManifest } from "@/modules/manifests";
-import { cn, fmtDateTime, timeAgo } from "./ui";
+import { cn } from "./ui";
 
 export type ActivityRow = {
   id: number;
@@ -24,27 +24,29 @@ function iconFor(action: string): [LucideIcon, string] {
   return [Activity, "bg-slate-100 text-slate-500"];
 }
 
-function detailText(r: ActivityRow) {
+function detailText(r: ActivityRow, locale: Locale) {
+  const t = dicts[locale].activity;
   const d = r.details ?? {};
   const parts: string[] = [];
-  if (typeof d.module === "string") parts.push(getManifest(d.module)?.name ?? d.module);
+  if (typeof d.module === "string") parts.push(getManifest(d.module, locale)?.name ?? d.module);
   if (typeof d.username === "string") parts.push("@" + d.username);
   if (typeof d.target === "string") parts.push(d.target);
-  if (typeof d.days === "number") parts.push(`${d.days > 0 ? "+" : ""}${d.days} days`);
+  if (typeof d.days === "number") parts.push(f(t.days, { n: `${d.days > 0 ? "+" : ""}${d.days}` }));
   if (typeof d.role === "string") parts.push(`→ ${d.role}`);
-  if (typeof d.sent === "number") parts.push(`${d.sent} sent${d.failed ? `, ${d.failed} failed` : ""}`);
+  if (typeof d.sent === "number") parts.push(f(t.sent, { n: d.sent }) + (d.failed ? ", " + f(t.failed, { n: Number(d.failed) }) : ""));
   if (typeof d.amount === "number" || typeof d.amount === "string") parts.push(`$${Number(d.amount).toFixed(2)}`);
   if (typeof d.error === "string") parts.push(d.error);
   return parts.join(" · ");
 }
 
-export function ActivityList({ rows, showUser }: { rows: ActivityRow[]; showUser?: boolean }) {
-  if (!rows.length) return <p className="px-5 py-10 text-center text-sm text-slate-500">No activity yet.</p>;
+export function ActivityList({ rows, showUser, locale }: { rows: ActivityRow[]; showUser?: boolean; locale: Locale }) {
+  const t = dicts[locale];
+  if (!rows.length) return <p className="px-5 py-10 text-center text-sm text-slate-500">{t.activity.empty}</p>;
   return (
     <ul className="divide-y divide-slate-100">
       {rows.map((r) => {
         const [Icon, tint] = iconFor(r.action);
-        const detail = detailText(r);
+        const detail = detailText(r, locale);
         return (
           <li key={r.id} className="flex items-start gap-3 px-5 py-3.5">
             <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", tint)}>
@@ -52,16 +54,16 @@ export function ActivityList({ rows, showUser }: { rows: ActivityRow[]; showUser
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-sm text-slate-900">
-                {ACTION_LABELS[r.action] ?? r.action}
+                {t.activity.actions[r.action] ?? r.action}
                 {r.botUsername && <span className="text-slate-500"> · @{r.botUsername}</span>}
               </div>
               <div className="truncate text-xs text-slate-500">
                 {showUser && r.userEmail && <span className="font-medium text-slate-600">{r.userEmail} · </span>}
-                {detail || <span className="capitalize">{r.actor}</span>}
+                {detail || t.activity.actors[r.actor as keyof typeof t.activity.actors] || r.actor}
               </div>
             </div>
-            <time className="shrink-0 text-xs text-slate-400" title={fmtDateTime(r.createdAt)}>
-              {timeAgo(r.createdAt)}
+            <time className="shrink-0 text-xs text-slate-400" title={fmtDateTime(r.createdAt, locale)}>
+              {timeAgo(r.createdAt, t)}
             </time>
           </li>
         );

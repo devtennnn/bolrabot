@@ -9,6 +9,7 @@ import { decrypt } from "@/lib/crypto";
 import { tg, TelegramError } from "@/lib/telegram";
 import { getManifest } from "@/modules/manifests";
 import { sanitizeConfig } from "@/modules/types";
+import { getT } from "@/i18n/server";
 
 async function ownBot(userId: string, botId: string) {
   const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, userId))).limit(1);
@@ -24,7 +25,8 @@ const refresh = (botId: string) => {
 export async function installModule(botId: string, moduleId: string) {
   const user = await requireUser();
   await ownBot(user.id, botId);
-  const m = getManifest(moduleId);
+  const { locale } = await getT();
+  const m = getManifest(moduleId, locale); // example texts in the user's language
   if (!m) throw new Error("Unknown feature");
   await db.insert(botModules).values({ botId, moduleId, config: m.defaults }).onConflictDoNothing();
   await logActivity({ actor: "user", action: "module.install", userId: user.id, botId, details: { module: moduleId } });
@@ -53,13 +55,14 @@ export async function setModuleEnabled(botId: string, moduleId: string, enabled:
 export async function saveModuleConfig(botId: string, moduleId: string, json: string): Promise<{ ok: boolean; error?: string }> {
   const user = await requireUser();
   await ownBot(user.id, botId);
+  const { t } = await getT();
   const m = getManifest(moduleId);
-  if (!m) return { ok: false, error: "Unknown feature" };
+  if (!m) return { ok: false, error: t.form.errors.unknown };
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return { ok: false, error: "Invalid settings" };
+    return { ok: false, error: t.form.errors.invalid };
   }
   const config = sanitizeConfig(m.fields, raw);
   const up = await db
@@ -67,7 +70,7 @@ export async function saveModuleConfig(botId: string, moduleId: string, json: st
     .set({ config, updatedAt: new Date() })
     .where(and(eq(botModules.botId, botId), eq(botModules.moduleId, moduleId)))
     .returning({ id: botModules.id });
-  if (!up.length) return { ok: false, error: "Install this feature first" };
+  if (!up.length) return { ok: false, error: t.form.errors.installFirst };
   await logActivity({ actor: "user", action: "module.configure", userId: user.id, botId, details: { module: moduleId } });
   refresh(botId);
   return { ok: true };
@@ -76,16 +79,17 @@ export async function saveModuleConfig(botId: string, moduleId: string, json: st
 /** Sends one message to every private chat of the bot. Chats that blocked the bot are marked and skipped next time. */
 export async function sendBroadcast(botId: string, text: string): Promise<{ ok: boolean; sent?: number; failed?: number; error?: string }> {
   const user = await requireUser();
-  if (!hasActivePlan(user)) return { ok: false, error: "Your subscription has ended. Renew it to send broadcasts." };
+  const E = (await getT()).t.broadcast.errors;
+  if (!hasActivePlan(user)) return { ok: false, error: E.expired };
   const bot = await ownBot(user.id, botId);
   const [mod] = await db
     .select()
     .from(botModules)
     .where(and(eq(botModules.botId, botId), eq(botModules.moduleId, "broadcast"), eq(botModules.enabled, true)))
     .limit(1);
-  if (!mod) return { ok: false, error: "Install and enable the Broadcast feature first." };
+  if (!mod) return { ok: false, error: E.enable };
   const body = text.trim().slice(0, 3500);
-  if (!body) return { ok: false, error: "Write a message first." };
+  if (!body) return { ok: false, error: E.empty };
   const footer = String(mod.config.footer ?? "").trim();
   const message = footer ? `${body}\n\n${footer}` : body;
 

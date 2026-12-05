@@ -12,13 +12,16 @@ import { db } from "@/db";
 import { botChats, botModules } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getManifest } from "@/modules/manifests";
+import { f } from "@/i18n";
+import { getT } from "@/i18n/server";
 import { getOwnBot } from "../../data";
 
 export default async function ModulePage({ params }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
   const user = await requireUser();
+  const { t, locale } = await getT();
   const { id, moduleId } = await params;
   const bot = await getOwnBot(user.id, id);
-  const m = getManifest(moduleId);
+  const m = getManifest(moduleId, locale);
   if (!m) notFound();
   const [row] = await db.select().from(botModules).where(and(eq(botModules.botId, bot.id), eq(botModules.moduleId, m.id))).limit(1);
 
@@ -37,7 +40,7 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           <h1 className="mt-4 text-xl font-semibold">{m.name}</h1>
           <p className="mt-2 max-w-md text-sm text-slate-500">{m.description}</p>
           <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" size="md" className="mt-6">
-            Install on @{bot.username}
+            {f(t.bot.installOn, { u: bot.username })}
           </ActionButton>
         </Card>
       </>
@@ -57,8 +60,8 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           <p className="text-sm text-slate-500">{m.description}</p>
         </div>
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
-          <span className="text-sm font-medium text-slate-700">{row.enabled ? "On" : "Off"}</span>
-          <ActionSwitch checked={row.enabled} action={setModuleEnabled.bind(null, bot.id, m.id)} label={`Enable ${m.name}`} />
+          <span className="text-sm font-medium text-slate-700">{row.enabled ? t.status.on : t.status.off}</span>
+          <ActionSwitch checked={row.enabled} action={setModuleEnabled.bind(null, bot.id, m.id)} label={f(t.bot.enable, { name: m.name })} />
         </div>
       </div>
       {m.panel === "broadcast" && <BroadcastPanel botId={bot.id} subscribers={subs.n} enabled={row.enabled} />}

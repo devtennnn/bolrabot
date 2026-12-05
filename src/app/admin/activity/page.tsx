@@ -5,11 +5,13 @@ import { buttonClass, Card, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { activityLogs, bots, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
+import { getT } from "@/i18n/server";
 
 const PAGE = 50;
 
 export default async function AdminActivity({ searchParams }: PageProps<"/admin/activity">) {
   await requireAdmin();
+  const { t, locale } = await getT();
   const before = Number((await searchParams).before) || 0;
   const rows = await db
     .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: users.email, botUsername: bots.username })
@@ -22,11 +24,11 @@ export default async function AdminActivity({ searchParams }: PageProps<"/admin/
   const list = rows.slice(0, PAGE);
   return (
     <>
-      <PageHeader title="Activity log" description="Every action across the platform." />
-      <Card><ActivityList rows={list} showUser /></Card>
+      <PageHeader title={t.admin.activityTitle} description={t.admin.activityText} />
+      <Card><ActivityList rows={list} showUser locale={locale} /></Card>
       <div className="mt-4 flex justify-end gap-2">
-        {before > 0 && <Link href="/admin/activity" className={buttonClass("secondary", "sm")}>Newest</Link>}
-        {rows.length > PAGE && <Link href={`/admin/activity?before=${list[list.length - 1].id}`} className={buttonClass("secondary", "sm")}>Older →</Link>}
+        {before > 0 && <Link href="/admin/activity" className={buttonClass("secondary", "sm")}>{t.activity.newest}</Link>}
+        {rows.length > PAGE && <Link href={`/admin/activity?before=${list[list.length - 1].id}`} className={buttonClass("secondary", "sm")}>{t.activity.older}</Link>}
       </div>
     </>
   );

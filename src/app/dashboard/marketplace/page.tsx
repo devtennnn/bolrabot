@@ -8,12 +8,19 @@ import { Badge, Card, EmptyState, LinkButton, PageHeader, cn } from "@/component
 import { db } from "@/db";
 import { botModules, bots } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { MODULES } from "@/modules/manifests";
+import { getModules } from "@/modules/manifests";
+import { f } from "@/i18n";
+import { getT } from "@/i18n/server";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Marketplace" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT()).t.meta.marketplace };
+}
 
 export default async function Marketplace({ searchParams }: PageProps<"/dashboard/marketplace">) {
   const user = await requireUser();
+  const { t, locale } = await getT();
+  const MODULES = getModules(locale);
   const cat = String((await searchParams).category ?? "");
   const myBots = await db.select({ id: bots.id, username: bots.username }).from(bots).where(eq(bots.userId, user.id));
   const installed = myBots.length
@@ -26,21 +33,21 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
 
   return (
     <>
-      <PageHeader title="Feature marketplace" description="Install features on your bots. Every feature is included in your plan." />
+      <PageHeader title={t.market.title} description={t.market.description} />
       {myBots.length === 0 && (
         <div className="mb-8">
           <EmptyState
             icon={<Store className="size-6" />}
-            title="Connect a bot to install features"
-            text="Features are installed per bot. Connect your first bot, then come back here."
-            action={<LinkButton href="/dashboard/bots/new"><Plus className="size-4" /> Connect a bot</LinkButton>}
+            title={t.market.connectTitle}
+            text={t.market.connectText}
+            action={<LinkButton href="/dashboard/bots/new"><Plus className="size-4" /> {t.overview.connectBot}</LinkButton>}
           />
         </div>
       )}
       <nav className="mb-6 flex flex-wrap gap-2" aria-label="Categories">
-        <Link href="/dashboard/marketplace" className={chip(shown === MODULES)}>All · {MODULES.length}</Link>
+        <Link href="/dashboard/marketplace" className={chip(shown === MODULES)}>{t.market.all} · {MODULES.length}</Link>
         {categories.map((c) => (
-          <Link key={c} href={`/dashboard/marketplace?category=${c}`} className={chip(c === cat)}>{c}</Link>
+          <Link key={c} href={`/dashboard/marketplace?category=${c}`} className={chip(c === cat)}>{t.market.categories[c]}</Link>
         ))}
       </nav>
       <div className="grid gap-5 md:grid-cols-2">
@@ -51,7 +58,7 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-slate-900">{m.name}</h3>
-                  <Badge>{m.category}</Badge>
+                  <Badge>{t.market.categories[m.category]}</Badge>
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{m.description}</p>
               </div>
@@ -69,7 +76,7 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
                     </Link>
                   ) : (
                     <ActionButton key={b.id} action={installModule.bind(null, b.id, m.id)}>
-                      <Plus className="size-3.5" /> Install on @{b.username}
+                      <Plus className="size-3.5" /> {f(t.bot.installOn, { u: b.username })}
                     </ActionButton>
                   ),
                 )}

@@ -5,10 +5,15 @@ import { Card, PageHeader, Stat } from "@/components/ui";
 import { db } from "@/db";
 import { activityLogs, botModules, bots, payments, users } from "@/db/schema";
 import { daysAgo, requireAdmin } from "@/lib/auth";
-import { MODULES } from "@/modules/manifests";
+import { getModules } from "@/modules/manifests";
+import { f } from "@/i18n";
+import { getT } from "@/i18n/server";
 
 export default async function AdminOverview() {
   await requireAdmin();
+  const { t, locale } = await getT();
+  const A = t.admin;
+  const MODULES = getModules(locale);
   const now = daysAgo(0);
   const monthAgo = daysAgo(30);
   const [[u], [paying], [b], [upd], [rev], [newUsers], modUsage, recent] = await Promise.all([
@@ -31,17 +36,17 @@ export default async function AdminOverview() {
 
   return (
     <>
-      <PageHeader title="Platform overview" description="Live numbers across every account." />
+      <PageHeader title={A.overviewTitle} description={A.overviewText} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Users" value={u.n} icon={<Users className="size-4" />} hint={`+${newUsers.n} in 30 days`} />
-        <Stat label="Active plans" value={paying.n} icon={<UserCheck className="size-4" />} hint="Trial + paid" />
-        <Stat label="Revenue (30d)" value={`$${rev.n.toFixed(2)}`} icon={<DollarSign className="size-4" />} />
-        <Stat label="Bots" value={b.n} icon={<Bot className="size-4" />} hint={`${b.live} live`} />
-        <Stat label="Messages handled" value={upd.n.toLocaleString()} icon={<MessageCircle className="size-4" />} />
+        <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} hint={f(A.newUsers, { n: newUsers.n })} />
+        <Stat label={A.activePlans} value={paying.n} icon={<UserCheck className="size-4" />} hint={A.trialPaid} />
+        <Stat label={A.revenue} value={`$${rev.n.toFixed(2)}`} icon={<DollarSign className="size-4" />} />
+        <Stat label={A.bots} value={b.n} icon={<Bot className="size-4" />} hint={f(A.nLive, { n: b.live })} />
+        <Stat label={A.messages} value={upd.n.toLocaleString()} icon={<MessageCircle className="size-4" />} />
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_1.5fr]">
         <Card className="p-6">
-          <h2 className="font-semibold text-slate-900">Feature installs</h2>
+          <h2 className="font-semibold text-slate-900">{A.installs}</h2>
           <div className="mt-5 space-y-4">
             {MODULES.map((m) => {
               const n = modUsage.find((x) => x.moduleId === m.id)?.n ?? 0;
@@ -57,8 +62,8 @@ export default async function AdminOverview() {
           </div>
         </Card>
         <Card>
-          <h2 className="border-b border-slate-100 px-5 py-4 font-semibold text-slate-900">Latest activity</h2>
-          <ActivityList rows={recent} showUser />
+          <h2 className="border-b border-slate-100 px-5 py-4 font-semibold text-slate-900">{A.latest}</h2>
+          <ActivityList rows={recent} showUser locale={locale} />
         </Card>
       </div>
     </>

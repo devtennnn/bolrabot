@@ -1,11 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyboard, normCommand } from "../src/modules/handlers";
-import { MODULES, inlineMenu, rows, welcome } from "../src/modules/manifests";
+import { getModules, rows } from "../src/modules/manifests";
 import { fillVariables, sanitizeConfig } from "../src/modules/types";
 
-test("every manifest's defaults survive sanitizing unchanged", () => {
-  for (const m of MODULES) assert.deepEqual(sanitizeConfig(m.fields, m.defaults), m.defaults, m.id);
+const MODULES = getModules("en");
+const welcome = MODULES.find((m) => m.id === "welcome")!;
+const inlineMenu = MODULES.find((m) => m.id === "inline_menu")!;
+
+test("every manifest's defaults survive sanitizing unchanged, in every language", () => {
+  for (const locale of ["en", "km"] as const)
+    for (const m of getModules(locale)) assert.deepEqual(sanitizeConfig(m.fields, m.defaults), m.defaults, `${locale}:${m.id}`);
+});
+
+test("manifests have the same structure in every language", () => {
+  const shape = (fields: unknown): unknown =>
+    (fields as { key: string; type: string; max?: number; options?: { value: string }[]; fields?: unknown }[]).map((f) => ({
+      key: f.key, type: f.type, max: f.max, options: f.options?.map((o) => o.value), fields: f.fields && shape(f.fields),
+    }));
+  const en = getModules("en"), km = getModules("km");
+  assert.deepEqual(km.map((m) => [m.id, m.priority, m.category]), en.map((m) => [m.id, m.priority, m.category]));
+  en.forEach((m, i) => assert.deepEqual(shape(km[i].fields), shape(m.fields), m.id));
 });
 
 test("sanitizeConfig drops unknown keys, caps strings and lists, coerces types", () => {

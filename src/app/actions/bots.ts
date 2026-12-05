@@ -11,6 +11,8 @@ import { registerWebhook } from "@/lib/engine";
 import { tg, TelegramError, TOKEN_RE, type TgUser } from "@/lib/telegram";
 import { getManifest } from "@/modules/manifests";
 import type { FormState } from "./auth";
+import { f } from "@/i18n";
+import { getT } from "@/i18n/server";
 
 const MAX_BOTS = 5;
 
@@ -22,22 +24,24 @@ async function ownBot(userId: string, botId: string) {
 
 export async function connectBot(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
+  const { t, locale } = await getT();
+  const E = t.connect.errors;
   const token = String(form.get("token") ?? "").trim();
-  if (!TOKEN_RE.test(token)) return { error: "That doesn't look like a bot token. It should look like 123456789:AAH…" };
+  if (!TOKEN_RE.test(token)) return { error: E.format };
 
   const mine = await db.select({ id: bots.id }).from(bots).where(eq(bots.userId, user.id));
-  if (mine.length >= MAX_BOTS) return { error: `You can connect up to ${MAX_BOTS} bots.` };
+  if (mine.length >= MAX_BOTS) return { error: f(E.max, { n: MAX_BOTS }) };
 
   let me: TgUser;
   try {
     me = await tg<TgUser>(token, "getMe");
   } catch (e) {
-    if (e instanceof TelegramError && (e.code === 401 || e.code === 404)) return { error: "Telegram rejected this token. Copy it again from @BotFather." };
-    return { error: "Could not reach Telegram. Please try again in a moment." };
+    if (e instanceof TelegramError && (e.code === 401 || e.code === 404)) return { error: E.rejected };
+    return { error: E.unreachable };
   }
 
   const [taken] = await db.select({ id: bots.id, userId: bots.userId }).from(bots).where(eq(bots.tgBotId, me.id)).limit(1);
-  if (taken) return { error: taken.userId === user.id ? "This bot is already connected." : "This bot is already connected to another account." };
+  if (taken) return { error: taken.userId === user.id ? E.mine : E.other };
 
   const [bot] = await db
     .insert(bots)
@@ -47,9 +51,9 @@ export async function connectBot(_: FormState, form: FormData): Promise<FormStat
     })
     .returning();
 
-  // Every new bot starts with a welcome message and a menu, so it does something useful right away.
+  // Every new bot starts with a welcome message and a menu (in the user's language), so it does something useful right away.
   for (const id of ["welcome", "inline_menu"]) {
-    const m = getManifest(id)!;
+    const m = getManifest(id, locale)!;
     await db.insert(botModules).values({ botId: bot.id, moduleId: id, config: m.defaults });
   }
 

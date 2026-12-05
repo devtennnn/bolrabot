@@ -3,21 +3,25 @@ import { Activity, CreditCard, LayoutDashboard, LogOut, Plus, Shield, Store } fr
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
+import { useT } from "@/i18n/client";
+import { LocaleSwitcher } from "./locale-switcher";
 import { cn, Logo } from "./ui";
 
 type BotLink = { id: string; name: string; username: string; status: string };
 
-const NAV = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/marketplace", label: "Marketplace", icon: Store },
-  { href: "/dashboard/activity", label: "Activity", icon: Activity },
-  { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
+type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing"; icon: typeof Store; exact?: boolean };
+const NAV: NavItem[] = [
+  { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true },
+  { href: "/dashboard/marketplace", key: "marketplace", icon: Store },
+  { href: "/dashboard/activity", key: "activity", icon: Activity },
+  { href: "/dashboard/billing", key: "billing", icon: CreditCard },
 ];
 
 const dot = (s: string) => (s === "active" ? "bg-emerald-500" : s === "paused" ? "bg-amber-400" : "bg-rose-500");
 
 export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; email: string }; isAdmin: boolean }) {
   const path = usePathname();
+  const t = useT();
   const active = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
   const item = (on: boolean) =>
     cn(
@@ -35,14 +39,14 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
         <nav className="mt-8 space-y-1">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={item(active(n.href, n.exact))}>
-              <n.icon className="size-4" /> {n.label}
+              <n.icon className="size-4" /> {t.nav[n.key]}
             </Link>
           ))}
         </nav>
 
         <div className="mt-8 flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Your bots
-          <Link href="/dashboard/bots/new" className="rounded-md p-0.5 hover:bg-slate-200 hover:text-slate-700" aria-label="Add bot">
+          {t.nav.yourBots}
+          <Link href="/dashboard/bots/new" className="rounded-md p-0.5 hover:bg-slate-200 hover:text-slate-700" aria-label={t.nav.addBot}>
             <Plus className="size-3.5" />
           </Link>
         </div>
@@ -58,26 +62,27 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
           ))}
           {bots.length === 0 && (
             <Link href="/dashboard/bots/new" className="mx-3 block rounded-xl border border-dashed border-slate-300 px-3 py-3 text-center text-xs text-slate-500 hover:border-brand-300 hover:text-brand-600">
-              + Connect your first bot
+              {t.nav.connectFirst}
             </Link>
           )}
         </div>
 
         {isAdmin && (
           <Link href="/admin" className={cn(item(false), "mb-2 text-violet-700 hover:bg-violet-100/70 hover:text-violet-800")}>
-            <Shield className="size-4" /> Admin panel
+            <Shield className="size-4" /> {t.nav.adminPanel}
           </Link>
         )}
+        <LocaleSwitcher className="mb-2 self-start" />
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
           <div className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">
             {(user.name || user.email).slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-sm font-medium text-slate-900">{user.name || "Account"}</div>
+            <div className="truncate text-sm font-medium text-slate-900">{user.name || t.nav.account}</div>
             <div className="truncate text-xs text-slate-500">{user.email}</div>
           </div>
           <form action={signOut}>
-            <button className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Sign out" title="Sign out">
+            <button className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={t.common.signOut} title={t.common.signOut}>
               <LogOut className="size-4" />
             </button>
           </form>
@@ -90,14 +95,17 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
           <Link href="/">
             <Logo />
           </Link>
-          <form action={signOut}>
-            <button className="rounded-lg p-2 text-slate-500" aria-label="Sign out">
-              <LogOut className="size-4" />
-            </button>
-          </form>
+          <div className="flex items-center gap-1">
+            <LocaleSwitcher />
+            <form action={signOut}>
+              <button className="rounded-lg p-2 text-slate-500" aria-label={t.common.signOut}>
+                <LogOut className="size-4" />
+              </button>
+            </form>
+          </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-2">
-          {[...NAV, ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: Shield, exact: false }] : [])].map((n) => (
+          {[...NAV.map((n) => ({ ...n, label: t.nav[n.key] })), ...(isAdmin ? [{ href: "/admin", label: t.nav.admin, icon: Shield, exact: false }] : [])].map((n) => (
             <Link
               key={n.href}
               href={n.href}

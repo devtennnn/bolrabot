@@ -2,6 +2,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, KeyRound, Sparkles, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n/client";
+import type { Dict } from "@/i18n";
 import { ModuleIcon } from "../module-icon";
 import { TelegramChat, type ChatMessage } from "../telegram-chat";
 import { cn } from "../ui";
@@ -9,34 +11,31 @@ import { cn } from "../ui";
 const TOKEN = "7351290846:AAHk3-zQx9mVb2LwR8pTqY";
 
 const FEATURES = [
-  { id: "welcome", icon: "Hand", name: "Welcome Message", on: 3 },
-  { id: "inline_menu", icon: "LayoutGrid", name: "Inline Keyboard", on: 4 },
-  { id: "auto_reply", icon: "MessageSquareReply", name: "Auto Reply", on: 5 },
+  { id: "welcome", icon: "Hand", on: 3 },
+  { id: "inline_menu", icon: "LayoutGrid", on: 4 },
+  { id: "auto_reply", icon: "MessageSquareReply", on: 5 },
 ];
 
 // The story, one phase at a time: paste the token → switch features on → the bot answers in Telegram.
 const PHASE_MS = [1700, 700, 900, 650, 650, 900, 900, 1300, 900, 1500, 1000, 2800];
 const LAST = PHASE_MS.length - 1;
 
-function chatFor(phase: number): ChatMessage[] {
+function chatFor(phase: number, c: Dict["hero"]["chat"]): ChatMessage[] {
   const m: ChatMessage[] = [];
   if (phase >= 6) m.push({ id: "u1", from: "user", text: "/start" });
-  if (phase >= 7 && phase < 9)
-    m.push({ id: "b1", from: "bot", text: "Hi Dara! 👋\nWelcome to Brew & Co. How can we help?", buttons: [["📋 Menu", "🌐 Website"]] });
-  if (phase >= 9)
-    m.push({ id: "b2", from: "bot", text: "Here are our best sellers ✨", buttons: [["☕ Iced Latte $2.5", "🍵 Matcha $3"], ["⬅️ Back"]] });
-  if (phase >= 10) m.push({ id: "u2", from: "user", text: "what time do you open?" });
-  if (phase >= 11) m.push({ id: "b3", from: "bot", text: "We're open every day, 7am – 9pm ⏰" });
+  if (phase >= 7 && phase < 9) m.push({ id: "b1", from: "bot", text: c.welcome, buttons: [c.welcomeButtons] });
+  if (phase >= 9) m.push({ id: "b2", from: "bot", text: c.products, buttons: [c.productButtons, [c.back]] });
+  if (phase >= 10) m.push({ id: "u2", from: "user", text: c.question });
+  if (phase >= 11) m.push({ id: "b3", from: "bot", text: c.answer });
   return m;
 }
 
-const STEPS = [
-  { label: "Paste token", icon: KeyRound, at: 0 },
-  { label: "Pick features", icon: Sparkles, at: 3 },
-  { label: "Bot is live", icon: Zap, at: 6 },
-];
+const STEP_ICONS = [KeyRound, Sparkles, Zap];
+const STEP_AT = [0, 3, 6];
 
 export function HeroFlow() {
+  const H = useT().hero;
+  const STEPS = H.steps.map((label, i) => ({ label, icon: STEP_ICONS[i], at: STEP_AT[i] }));
   const reduce = useReducedMotion();
   const [state, setState] = useState({ phase: 0, cycle: 0 });
   const [typing, setTyping] = useState({ cycle: -1, n: 0 });
@@ -98,7 +97,7 @@ export function HeroFlow() {
       <div className="relative grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_1.05fr]">
         {/* builder card */}
         <motion.div layout className="relative z-10 rounded-3xl bg-white/90 p-4 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Bot token</div>
+          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.tokenLabel}</div>
           <div
             className={cn(
               "flex h-10 items-center gap-2 overflow-hidden rounded-xl border px-3 font-mono text-[11px] transition-colors duration-300",
@@ -122,11 +121,11 @@ export function HeroFlow() {
                 <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
                   <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-[10px] font-bold text-white">B</span>
                   <span className="font-medium text-slate-800">@BrewCoBot</span>
-                  <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Connected</span>
+                  <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{H.connected}</span>
                 </div>
-                <div className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Features</div>
+                <div className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.features}</div>
                 <div className="space-y-2">
-                  {FEATURES.map((f) => {
+                  {FEATURES.map((f, fi) => {
                     const on = phase >= f.on;
                     return (
                       <motion.div
@@ -135,7 +134,7 @@ export function HeroFlow() {
                         className="flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2"
                       >
                         <ModuleIcon id={f.id} icon={f.icon} size="sm" />
-                        <span className="flex-1 text-xs font-medium text-slate-700">{f.name}</span>
+                        <span className="flex-1 text-xs font-medium text-slate-700">{H.featureNames[fi]}</span>
                         <span className={cn("relative h-5 w-9 rounded-full transition-colors duration-300", on ? "bg-brand-500" : "bg-slate-200")}>
                           <motion.span
                             className="absolute top-0.5 size-4 rounded-full bg-white shadow"
@@ -163,7 +162,7 @@ export function HeroFlow() {
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
                   <span className="relative inline-flex size-2 rounded-full bg-white" />
                 </span>
-                Your bot is live
+                {H.live}
               </motion.div>
             )}
           </AnimatePresence>
@@ -175,8 +174,8 @@ export function HeroFlow() {
           <TelegramChat
             botName="Brew & Co."
             username="BrewCoBot"
-            messages={chatFor(phase)}
-            pressed={phase === 8 ? "📋 Menu" : undefined}
+            messages={chatFor(phase, H.chat)}
+            pressed={phase === 8 ? H.chat.welcomeButtons[0] : undefined}
             className="mx-auto h-[400px] w-full max-w-[290px] sm:animate-float"
           />
         </div>

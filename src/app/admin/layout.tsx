@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 
+
 // Everyone who is not an admin gets a 404 from requireAdmin(), so the panel's existence is not revealed.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();

@@ -38,6 +38,15 @@ Build Telegram bots without code. Users paste a bot token from @BotFather, insta
 2. Add a handler to `src/modules/handlers.ts`. It returns `true` when it handled the update.
 3. Add its icon to `src/components/module-icon.tsx`.
 
+## Languages
+
+The whole interface is in **Khmer (default)** and **English**. Visitors switch with the ខ្មែរ | English toggle
+(on the landing page, in the dashboard sidebar and in the admin bar); the choice is kept in the `lang` cookie.
+New bots get their default welcome text and menus in the language of the person who connected them.
+
+- Strings live in `src/i18n/en.ts` and `src/i18n/km.ts` (same keys; `npm test` fails if one is missing or a `{placeholder}` differs).
+- To add a language: copy `km.ts`, translate it, and add it to `LOCALES`, `LOCALE_NAMES` and `dicts` in `src/i18n/index.ts`.
+
 ## Stack
 
 Next.js 16 (App Router, server actions) · React 19 · Tailwind CSS 4 · Framer Motion · Drizzle ORM · PostgreSQL (Supabase works) · jose (sessions) · bcrypt

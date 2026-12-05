@@ -31,8 +31,6 @@ export type ModuleManifest = {
   preview: (config: Config) => PreviewMessage[];
 };
 
-export const VARIABLES_HELP = "You can use {first_name}, {username} and {chat_title}.";
-
 export function fillVariables(text: string, vars: { first_name?: string; username?: string; chat_title?: string }) {
   return text
     .replaceAll("{first_name}", vars.first_name ?? "")

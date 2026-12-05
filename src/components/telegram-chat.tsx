@@ -2,6 +2,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, MoreVertical } from "lucide-react";
 import type { PreviewMessage } from "@/modules/types";
+import { useT } from "@/i18n/client";
 import { cn } from "./ui";
 
 export type ChatMessage = PreviewMessage & { id: string };
@@ -23,6 +24,7 @@ export function TelegramChat({
   className?: string;
   bodyClassName?: string;
 }) {
+  const t = useT();
   return (
     <div className={cn("flex flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-2xl shadow-slate-900/15 ring-1 ring-slate-900/10", className)}>
       <div className="flex items-center gap-3 border-b border-slate-200/70 bg-white px-4 py-3">
@@ -32,7 +34,7 @@ export function TelegramChat({
         </div>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-sm font-semibold text-slate-900">{botName}</div>
-          <div className="truncate text-xs text-slate-500">{username ? `@${username} · bot` : "bot"}</div>
+          <div className="truncate text-xs text-slate-500">{username ? `@${username} · ${t.common.bot}` : t.common.bot}</div>
         </div>
         <MoreVertical className="size-4 text-slate-400" />
       </div>
@@ -55,7 +57,7 @@ export function TelegramChat({
                   m.from === "user" ? "rounded-br-md bg-tg-bubble text-slate-900" : "rounded-bl-md bg-white text-slate-900",
                 )}
               >
-                {m.text || <span className="text-slate-400">(empty message)</span>}
+                {m.text || <span className="text-slate-400">{t.common.emptyMessage}</span>}
               </div>
               {m.buttons && m.buttons.length > 0 && (
                 <div className="flex flex-col gap-1">
@@ -80,7 +82,7 @@ export function TelegramChat({
         </AnimatePresence>
       </div>
       <div className="flex items-center gap-2 border-t border-slate-200/70 bg-white px-3 py-2.5">
-        <div className="h-8 flex-1 rounded-full bg-slate-100 px-3 text-xs leading-8 text-slate-400">Message</div>
+        <div className="h-8 flex-1 rounded-full bg-slate-100 px-3 text-xs leading-8 text-slate-400">{t.common.message}</div>
         <div className="grid size-8 place-items-center rounded-full bg-brand-500 text-white">
           <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
             <path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.5 2-12.5 2z" />

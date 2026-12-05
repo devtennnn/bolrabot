@@ -8,11 +8,17 @@ import { Card } from "@/components/ui";
 import { db } from "@/db";
 import { payments } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { f } from "@/i18n";
+import { getT } from "@/i18n/server";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Pay with KHQR" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT()).t.meta.pay };
+}
 
 export default async function PayPage({ params }: PageProps<"/dashboard/billing/pay/[id]">) {
   const user = await requireUser();
+  const B = (await getT()).t.billing;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [p] = await db.select().from(payments).where(and(eq(payments.id, id), eq(payments.userId, user.id))).limit(1);
@@ -24,7 +30,7 @@ export default async function PayPage({ params }: PageProps<"/dashboard/billing/
   return (
     <div className="mx-auto max-w-md">
       <Link href="/dashboard/billing" className="mb-6 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
-        <ChevronLeft className="size-4" /> Billing
+        <ChevronLeft className="size-4" /> {B.back}
       </Link>
       <Card className="overflow-hidden">
         <div className="relative bg-[#e1232e] px-6 py-4 text-white">
@@ -32,7 +38,7 @@ export default async function PayPage({ params }: PageProps<"/dashboard/billing/
           <div className="absolute bottom-0 right-0 h-6 w-10 translate-y-1/2 bg-white [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
         </div>
         <div className="px-8 pb-8 pt-6">
-          <div className="text-sm text-slate-500">BolraBot · Pro plan ({p.days} days)</div>
+          <div className="text-sm text-slate-500">{f(B.planLine, { n: p.days })}</div>
           <div className="mt-1 text-3xl font-bold tracking-tight">
             {Number(p.amount).toFixed(2)} <span className="text-base font-medium text-slate-500">{p.currency}</span>
           </div>
@@ -40,14 +46,14 @@ export default async function PayPage({ params }: PageProps<"/dashboard/billing/
           {svg ? (
             <div className="mx-auto aspect-square w-full max-w-64 [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
           ) : (
-            <p className="text-center text-sm text-slate-500">QR code unavailable.</p>
+            <p className="text-center text-sm text-slate-500">{B.qrUnavailable}</p>
           )}
           <p className="mt-6 flex items-center justify-center gap-2 text-center text-sm text-slate-600">
-            <Smartphone className="size-4" /> Scan with ABA, ACLEDA, Wing or any KHQR bank app
+            <Smartphone className="size-4 shrink-0" /> {B.scan}
           </p>
           {p.checkoutUrl && (
             <a href={p.checkoutUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center justify-center gap-1 text-xs font-medium text-brand-600 hover:underline">
-              Open payment page <ExternalLink className="size-3" />
+              {B.openPage} <ExternalLink className="size-3" />
             </a>
           )}
           <div className="mt-6">
@@ -55,7 +61,7 @@ export default async function PayPage({ params }: PageProps<"/dashboard/billing/
           </div>
         </div>
       </Card>
-      <p className="mt-4 text-center text-xs text-slate-400">Reference {p.reference}</p>
+      <p className="mt-4 text-center text-xs text-slate-400">{f(B.ref, { r: p.reference })}</p>
     </div>
   );
 }

@@ -8,22 +8,25 @@ import { users } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { endSession, startSession } from "@/lib/auth";
 import { config } from "@/lib/config";
+import { getT } from "@/i18n/server";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
+// Messages are keys into t.auth.errors.
 const SignUp = z.object({
-  name: z.string().trim().min(1, "Please enter your name").max(80),
-  email: z.string().trim().toLowerCase().email("Please enter a valid email").max(200),
-  password: z.string().min(8, "Password must be at least 8 characters").max(200),
+  name: z.string().trim().min(1, "name").max(80, "name"),
+  email: z.string().trim().toLowerCase().email("email").max(200, "email"),
+  password: z.string().min(8, "password").max(200, "password"),
 });
 
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
+  const { t } = await getT();
   const p = SignUp.safeParse(Object.fromEntries(form));
-  if (!p.success) return { error: p.error.issues[0].message };
+  if (!p.success) return { error: t.auth.errors[p.error.issues[0].message as keyof typeof t.auth.errors] ?? t.auth.errors.email };
   const { name, email, password } = p.data;
 
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (exists) return { error: "An account with this email already exists. Sign in instead." };
+  if (exists) return { error: t.auth.errors.exists };
 
   const [{ n }] = await db.select({ n: count() }).from(users);
   // Admins come from ADMIN_EMAILS; the very first account of a fresh install becomes admin too.
@@ -47,13 +50,14 @@ const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 const SignIn = z.object({ email: z.string().trim().toLowerCase(), password: z.string() });
 
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
+  const { t } = await getT();
   const p = SignIn.safeParse(Object.fromEntries(form));
-  if (!p.success) return { error: "Please enter your email and password." };
+  if (!p.success) return { error: t.auth.errors.missing };
   const [u] = await db.select().from(users).where(eq(users.email, p.data.email)).limit(1);
   // Compare against a dummy hash when the account does not exist, so timing does not reveal registered emails.
   const ok = await bcrypt.compare(p.data.password, u?.passwordHash ?? DUMMY_HASH);
-  if (!u || !ok) return { error: "Wrong email or password." };
-  if (u.status !== "active") return { error: "This account has been suspended. Please contact support." };
+  if (!u || !ok) return { error: t.auth.errors.wrong };
+  if (u.status !== "active") return { error: t.auth.errors.suspended };
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, u.id));
   await logActivity({ actor: "user", action: "account.login", userId: u.id });
   await startSession(u.id);
