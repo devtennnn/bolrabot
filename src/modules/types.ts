@@ -27,7 +27,7 @@ export type ModuleManifest = {
   fields: Field[];
   defaults: Config;
   /** A custom panel shown on the feature page in addition to the settings form. */
-  panel?: "broadcast" | "leads" | "inbox";
+  panel?: "broadcast" | "leads" | "inbox" | "shop";
   preview: (config: Config) => PreviewMessage[];
 };
 

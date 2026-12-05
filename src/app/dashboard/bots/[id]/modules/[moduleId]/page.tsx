@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sum } from "drizzle-orm";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,12 +6,13 @@ import { installModule, setModuleEnabled } from "@/app/actions/modules";
 import { BroadcastPanel } from "@/components/broadcast-panel";
 import { InboxPanel, type Conversation } from "@/components/inbox-panel";
 import { LeadsPanel } from "@/components/leads-panel";
+import { ShopPanel } from "@/components/shop-panel";
 import { ActionButton, ActionSwitch } from "@/components/controls";
 import { ModuleConfigForm } from "@/components/module-config-form";
 import { ModuleIcon } from "@/components/module-icon";
 import { Card } from "@/components/ui";
 import { db } from "@/db";
-import { botChats, botModules, leads, supportMessages } from "@/db/schema";
+import { botChats, botModules, images, leads, orders, products, supportMessages } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownerConnectLink } from "@/lib/leads";
 import { normCommand } from "@/modules/handlers";
@@ -39,6 +40,22 @@ async function loadConversations(botId: string): Promise<Conversation[]> {
     .where(and(eq(botChats.botId, botId), inArray(botChats.chatId, [...byChat.keys()])));
   const info = new Map(chats.map((c) => [c.chatId, c]));
   return [...byChat].map(([chatId, msgs]) => ({ chatId, name: info.get(chatId)?.title ?? "", username: info.get(chatId)?.username ?? null, messages: msgs.reverse() }));
+}
+
+async function loadShop(botId: string) {
+  const [qr] = await db.select({ id: images.id }).from(images).where(and(eq(images.botId, botId), eq(images.kind, "qr"))).orderBy(desc(images.createdAt)).limit(1);
+  const list = await db
+    .select({ id: products.id, name: products.name, description: products.description, price: products.price, imageId: products.imageId, active: products.active })
+    .from(products)
+    .where(eq(products.botId, botId))
+    .orderBy(products.createdAt);
+  const latest = await db.select().from(orders).where(eq(orders.botId, botId)).orderBy(desc(orders.createdAt)).limit(50);
+  const [{ n }] = await db.select({ n: count() }).from(orders).where(eq(orders.botId, botId));
+  const [{ total }] = await db
+    .select({ total: sum(orders.total) })
+    .from(orders)
+    .where(and(eq(orders.botId, botId), inArray(orders.status, ["confirmed", "done"])));
+  return { qrId: qr?.id ?? null, products: list, orders: latest, orderCount: n, revenue: total ?? "0" };
 }
 
 export default async function ModulePage({ params }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
@@ -76,6 +93,7 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
     : [{ n: 0 }];
   const isLeads = m.panel === "leads";
   const [leadTotal] = isLeads ? await db.select({ n: count() }).from(leads).where(eq(leads.botId, bot.id)) : [{ n: 0 }];
+  const shopData = m.panel === "shop" ? await loadShop(bot.id) : null;
   const conversations = m.panel === "inbox" ? await loadConversations(bot.id) : [];
   const latestLeads = isLeads ? await db.select().from(leads).where(eq(leads.botId, bot.id)).orderBy(desc(leads.createdAt)).limit(50) : [];
 
@@ -103,6 +121,18 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           leads={latestLeads}
           total={leadTotal.n}
           command={normCommand(row.config.command) || "order"}
+        />
+      )}
+      {shopData && (
+        <ShopPanel
+          t={t}
+          locale={locale}
+          botId={bot.id}
+          connectLink={ownerConnectLink(bot.username, bot.id)}
+          notifyConnected={bot.notifyChatId !== null}
+          {...shopData}
+          currency={row.config.currency === "KHR" ? "KHR" : "USD"}
+          command={normCommand(row.config.command) || "shop"}
         />
       )}
       {m.panel === "inbox" && (

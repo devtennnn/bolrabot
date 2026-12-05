@@ -29,6 +29,13 @@
       "when": 1796489869008,
       "tag": "0003_live_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796491481220,
+      "tag": "0004_shop",
+      "breakpoints": true
     }
   ]
 }

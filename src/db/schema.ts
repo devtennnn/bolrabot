@@ -1,5 +1,6 @@
 import {
   bigint,
+  customType,
   bigserial,
   boolean,
   index,
@@ -75,6 +76,8 @@ export const botChats = pgTable(
     blocked: boolean("blocked").notNull().default(false),
     /** A conversation in progress with this chat, e.g. which lead-form question comes next. */
     state: jsonb("state").$type<ChatState>(),
+    /** Shop: product id → quantity in this customer's cart. */
+    cart: jsonb("cart").$type<Cart>(),
     firstSeen: ts("first_seen").notNull().defaultNow(),
     lastSeen: ts("last_seen").notNull().defaultNow(),
   },
@@ -82,7 +85,11 @@ export const botChats = pgTable(
 );
 
 export type LeadAnswer = { q: string; a: string };
-export type ChatState = { form: "lead"; step: number; answers: LeadAnswer[]; at: number };
+export type Cart = Record<string, number>;
+export type ChatState =
+  | { form: "lead"; step: number; answers: LeadAnswer[]; at: number }
+  | { form: "checkout"; step: "phone" | "address" | "pay"; phone?: string; address?: string; at: number }
+  | { form: "receipt"; orderId: string; at: number };
 
 /** Answers collected by the Lead Form feature. */
 export const leads = pgTable(
@@ -166,5 +173,70 @@ export type Bot = typeof bots.$inferSelect;
 export type BotModule = typeof botModules.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
+/* ---------------- Shop ---------------- */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** Pictures the bot sends: product photos and the owner's bank KHQR. Served at /api/img/<id> for Telegram to fetch. */
+export const images = pgTable(
+  "images",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["product", "qr"] }).notNull(),
+    mime: text("mime").notNull(),
+    data: bytea("data").notNull(),
+    /** Telegram's id for the uploaded copy, so later sends do not upload it again. */
+    tgFileId: text("tg_file_id"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("images_bot_kind").on(t.botId, t.kind)],
+);
+
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    imageId: uuid("image_id").references(() => images.id, { onDelete: "set null" }),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("products_bot").on(t.botId, t.createdAt)],
+);
+
+export type OrderItem = { id: string; name: string; price: string; qty: number };
+export const ORDER_STATUSES = ["new", "awaiting_payment", "verifying", "confirmed", "done", "cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
+    /** Order number shown to people: 1, 2, 3… per bot. */
+    number: integer("number").notNull(),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    name: text("name").notNull().default(""),
+    username: text("username"),
+    phone: text("phone").notNull().default(""),
+    address: text("address").notNull().default(""),
+    items: jsonb("items").$type<OrderItem[]>().notNull(),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    payment: text("payment", { enum: ["khqr", "cod"] }).notNull(),
+    status: text("status", { enum: ORDER_STATUSES }).notNull(),
+    /** The order message in the owner's chat, edited as the status changes. */
+    ownerMessageId: bigint("owner_message_id", { mode: "number" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("orders_bot_number").on(t.botId, t.number), index("orders_bot_time").on(t.botId, t.createdAt)],
+);
+
 export type Lead = typeof leads.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type Order = typeof orders.$inferSelect;
 export type SupportMessage = typeof supportMessages.$inferSelect;

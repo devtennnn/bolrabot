@@ -1,5 +1,6 @@
 import { dicts, f, type Dict, type Locale } from "@/i18n";
 import { splitChoices, type Question } from "./lead";
+import { fill as fillT, money, shopText } from "./shop";
 import type { Config, Field, ModuleManifest, PreviewMessage } from "./types";
 
 type Btn = { text?: string; action?: string; value?: string };
@@ -297,6 +298,43 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     },
   };
 
+  const SH = M.shop;
+  const shop: ModuleManifest = {
+    id: "shop",
+    name: SH.name,
+    tagline: SH.tagline,
+    description: SH.description,
+    icon: "ShoppingBag",
+    category: "Sales",
+    // Right after the Lead Form: a customer in checkout must not trigger menus or auto replies.
+    priority: 6,
+    panel: "shop",
+    fields: [
+      { type: "text", key: "command", label: SH.command, placeholder: "shop", help: SH.commandHelp, maxLength: 32 },
+      { type: "textarea", key: "intro", label: SH.intro, maxLength: 1000 },
+      { type: "select", key: "currency", label: SH.currency, options: [{ value: "USD", label: "USD ($)" }, { value: "KHR", label: "KHR (៛)" }] },
+      { type: "select", key: "lang", label: SH.lang, help: SH.langHelp, options: [{ value: "km", label: "ខ្មែរ" }, { value: "en", label: "English" }] },
+      { type: "toggle", key: "askAddress", label: SH.askAddress },
+      { type: "toggle", key: "payKhqr", label: SH.payKhqr, help: SH.payKhqrHelp },
+      { type: "toggle", key: "payCod", label: SH.payCod },
+    ],
+    defaults: { command: "shop", intro: SH.defaults.intro, currency: "USD", lang: locale, askAddress: true, payKhqr: true, payCod: true },
+    preview: (c) => {
+      const L = shopText(c.lang);
+      const cur = c.currency === "KHR" ? "KHR" : "USD";
+      const [p1, p2] = cur === "KHR" ? [10000, 12000] : [2.5, 3];
+      const total = money(p1 * 2, cur);
+      const out: PreviewMessage[] = [
+        { from: "user", text: "/" + (String(c.command ?? "").replace(/^\//, "") || "shop") },
+        { from: "bot", text: String(c.intro ?? "").trim() || "🛍", buttons: [[`${SH.sample1} · ${money(p1, cur)}`], [`${SH.sample2} · ${money(p2, cur)}`]] },
+        { from: "bot", text: `${L.cartTitle}\n\n2 × ${SH.sample1} — ${total}\n\n${L.total}: ${total}`, buttons: [[fillT(L.checkout, { total })]] },
+      ];
+      if (c.payKhqr !== false) out.push({ from: "bot", text: fillT(L.khqrCaption, { n: 1, total }), note: SH.qrNote });
+      else if (c.payCod !== false) out.push({ from: "bot", text: fillT(L.codPlaced, { n: 1, total }) });
+      return out;
+    },
+  };
+
   const LC = M.liveChat;
   const liveChat: ModuleManifest = {
     id: "live_chat",
@@ -333,7 +371,7 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
     preview: (c) => [{ from: "bot", text: B.sample + (c.footer ? "\n\n" + String(c.footer) : ""), note: B.note }],
   };
 
-  return [welcome, inlineMenu, autoReply, leadForm, liveChat, antiLink, broadcast];
+  return [welcome, inlineMenu, autoReply, leadForm, shop, liveChat, antiLink, broadcast];
 }
 
 const cache: Partial<Record<Locale, ModuleManifest[]>> = {};
