@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), var(--font-khmer), ui-sans-serif, system-ui, sans-serif;
+  --font-khmer: var(--font-kantumruy), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eef8fe;
+  --color-brand-100: #d8eefc;
+  --color-brand-200: #b6e1fa;
+  --color-brand-300: #82cef6;
+  --color-brand-400: #46b4ef;
+  --color-brand-500: #229ed9;
+  --color-brand-600: #1480bb;
+  --color-brand-700: #136697;
+  --color-brand-800: #15567c;
+  --color-brand-900: #174967;
+
+  --color-tg-bg: #8eb6d4;
+  --color-tg-bubble: #effdde;
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* A soft dotted grid used behind the hero and empty states */
+.bg-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgb(15 23 42 / 0.07) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* Telegram chat wallpaper */
+.tg-wallpaper {
+  background-color: #c9dfee;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgb(255 255 255 / 0.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 60%, rgb(255 255 255 / 0.3) 0 2px, transparent 3px),
+    linear-gradient(160deg, #b7d6ea 0%, #d6e8c8 100%);
+  background-size: 60px 60px, 80px 80px, 100% 100%;
+}
+
+/* Khmer: Kantumruy first, and more room between lines so stacked vowels and subscripts are never clipped. */
+html:lang(km) body {
+  font-family: var(--font-kantumruy), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+html:lang(km) :is(h1, h2, h3) {
+  line-height: 1.45 !important;
+  letter-spacing: 0 !important;
+}
+html:lang(km) :is(p, li, label, summary, td) {
+  line-height: 1.7;
+}
+html:lang(km) .tracking-wider,
+html:lang(km) .uppercase {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.text-gradient {
+  @apply bg-gradient-to-r from-brand-500 via-sky-500 to-indigo-500 bg-clip-text text-transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
