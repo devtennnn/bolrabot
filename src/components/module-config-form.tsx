@@ -168,20 +168,20 @@ export function ModuleConfigForm({
             <FieldEditor key={f.key} field={f} value={config[f.key]} values={config} onChange={(v) => setConfig((c) => ({ ...c, [f.key]: v }))} />
           ))}
         </div>
-        <div className="sticky bottom-4 mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-lg shadow-slate-200/50 backdrop-blur">
-          <Button onClick={save} disabled={pending || !dirty}>
+        <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 mt-8 lg:bottom-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-lg shadow-slate-200/50 backdrop-blur">
+          <Button onClick={save} disabled={pending || !dirty} className="flex-1 sm:flex-none">
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} {t.save}
           </Button>
-          <Button variant="ghost" onClick={() => setConfig(manifest.defaults)} disabled={pending}>
-            <RotateCcw className="size-4" /> {t.reset}
+          <Button variant="ghost" onClick={() => setConfig(manifest.defaults)} disabled={pending} aria-label={t.reset} title={t.reset}>
+            <RotateCcw className="size-4" /> <span className="hidden sm:inline">{t.reset}</span>
           </Button>
           <AnimatePresence>
             {status ? (
-              <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={cn("text-sm", status.ok ? "text-emerald-600" : "text-rose-600")}>
+              <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={cn("basis-full text-sm sm:basis-auto", status.ok ? "text-emerald-600" : "text-rose-600")}>
                 {status.text}
               </motion.span>
             ) : (
-              dirty && <span className="text-sm text-amber-600">{t.unsaved}</span>
+              dirty && <span className="basis-full text-sm text-amber-600 sm:basis-auto">{t.unsaved}</span>
             )}
           </AnimatePresence>
         </div>

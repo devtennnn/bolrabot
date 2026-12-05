@@ -48,7 +48,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <Link href="/dashboard/billing" className="font-semibold underline underline-offset-2">{B.extend}</Link>
           </div>
         )}
-        <main className="mx-auto max-w-6xl px-5 py-8 lg:px-10 lg:py-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-5 pt-6 pb-32 lg:px-10 lg:py-10">{children}</main>
       </div>
     </div>
   );
