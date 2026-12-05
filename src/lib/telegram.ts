@@ -44,6 +44,16 @@ export type TgMessage = {
   caption_entities?: { type: string; offset: number; length: number }[];
   new_chat_members?: TgUser[];
   contact?: { phone_number: string; first_name?: string; user_id?: number };
+  reply_to_message?: TgMessage;
+  photo?: unknown[];
+  video?: unknown;
+  animation?: unknown;
+  document?: unknown;
+  audio?: unknown;
+  voice?: unknown;
+  video_note?: unknown;
+  sticker?: { emoji?: string };
+  location?: unknown;
 };
 export type TgCallbackQuery = { id: string; from: TgUser; message?: TgMessage; data?: string };
 export type TgUpdate = {

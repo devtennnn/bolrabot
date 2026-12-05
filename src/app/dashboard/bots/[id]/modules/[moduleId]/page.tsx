@@ -1,16 +1,17 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { installModule, setModuleEnabled } from "@/app/actions/modules";
 import { BroadcastPanel } from "@/components/broadcast-panel";
+import { InboxPanel, type Conversation } from "@/components/inbox-panel";
 import { LeadsPanel } from "@/components/leads-panel";
 import { ActionButton, ActionSwitch } from "@/components/controls";
 import { ModuleConfigForm } from "@/components/module-config-form";
 import { ModuleIcon } from "@/components/module-icon";
 import { Card } from "@/components/ui";
 import { db } from "@/db";
-import { botChats, botModules, leads } from "@/db/schema";
+import { botChats, botModules, leads, supportMessages } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownerConnectLink } from "@/lib/leads";
 import { normCommand } from "@/modules/handlers";
@@ -18,6 +19,27 @@ import { getManifest } from "@/modules/manifests";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { getOwnBot } from "../../data";
+
+/** The latest Live Chat conversations, newest first, each with its last few messages. */
+async function loadConversations(botId: string): Promise<Conversation[]> {
+  const rows = await db.select().from(supportMessages).where(eq(supportMessages.botId, botId)).orderBy(desc(supportMessages.createdAt)).limit(300);
+  const byChat = new Map<number, Conversation["messages"]>();
+  for (const r of rows) {
+    const list = byChat.get(r.chatId) ?? (byChat.size < 20 ? [] : null);
+    if (!list) continue;
+    // A message forwarded as a name line plus a copy is stored twice with the same text: show it once.
+    if (list.length < 6 && !list.some((x) => x.direction === r.direction && x.text === r.text && Math.abs(x.createdAt.getTime() - r.createdAt.getTime()) < 2000))
+      list.push({ id: r.id, direction: r.direction, text: r.text, createdAt: r.createdAt });
+    byChat.set(r.chatId, list);
+  }
+  if (!byChat.size) return [];
+  const chats = await db
+    .select({ chatId: botChats.chatId, title: botChats.title, username: botChats.username })
+    .from(botChats)
+    .where(and(eq(botChats.botId, botId), inArray(botChats.chatId, [...byChat.keys()])));
+  const info = new Map(chats.map((c) => [c.chatId, c]));
+  return [...byChat].map(([chatId, msgs]) => ({ chatId, name: info.get(chatId)?.title ?? "", username: info.get(chatId)?.username ?? null, messages: msgs.reverse() }));
+}
 
 export default async function ModulePage({ params }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
   const user = await requireUser();
@@ -54,6 +76,7 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
     : [{ n: 0 }];
   const isLeads = m.panel === "leads";
   const [leadTotal] = isLeads ? await db.select({ n: count() }).from(leads).where(eq(leads.botId, bot.id)) : [{ n: 0 }];
+  const conversations = m.panel === "inbox" ? await loadConversations(bot.id) : [];
   const latestLeads = isLeads ? await db.select().from(leads).where(eq(leads.botId, bot.id)).orderBy(desc(leads.createdAt)).limit(50) : [];
 
   return (
@@ -80,6 +103,16 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           leads={latestLeads}
           total={leadTotal.n}
           command={normCommand(row.config.command) || "order"}
+        />
+      )}
+      {m.panel === "inbox" && (
+        <InboxPanel
+          t={t}
+          locale={locale}
+          botId={bot.id}
+          connectLink={ownerConnectLink(bot.username, bot.id)}
+          notifyConnected={bot.notifyChatId !== null}
+          conversations={conversations}
         />
       )}
       {m.panel === "broadcast" && <BroadcastPanel botId={bot.id} subscribers={subs.n} enabled={row.enabled} />}

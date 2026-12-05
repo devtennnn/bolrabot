@@ -99,6 +99,24 @@ export const leads = pgTable(
   (t) => [index("leads_bot_time").on(t.botId, t.createdAt)],
 );
 
+/**
+ * Live Chat: one row per customer message forwarded to the owner ("in") and per owner answer sent back ("out").
+ * ownerMessageId is the message in the owner's chat, so a reply to it can be routed back to the right customer.
+ */
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    ownerMessageId: bigint("owner_message_id", { mode: "number" }),
+    text: text("text").notNull().default(""),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_bot_owner_msg").on(t.botId, t.ownerMessageId), index("support_bot_time").on(t.botId, t.createdAt)],
+);
+
 export const activityLogs = pgTable(
   "activity_logs",
   {
@@ -149,3 +167,4 @@ export type BotModule = typeof botModules.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
+export type SupportMessage = typeof supportMessages.$inferSelect;

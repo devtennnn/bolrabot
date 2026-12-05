@@ -1,9 +1,8 @@
-import { BellRing, CheckCircle2, Download, Inbox, Send } from "lucide-react";
-import { disconnectNotify } from "@/app/actions/modules";
+import { Download, Inbox } from "lucide-react";
 import type { Lead } from "@/db/schema";
 import { f, fmtDateTime, type Locale } from "@/i18n";
 import type { Dict } from "@/i18n/en";
-import { ActionButton } from "./controls";
+import { NotifyCard } from "./notify-card";
 import { Card } from "./ui";
 
 /** Lead Form page: where new leads are sent, and the latest submissions. */
@@ -29,29 +28,16 @@ export function LeadsPanel({
   const L = t.leads;
   return (
     <div className="mb-6 space-y-4">
-      <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-        <span className={notifyConnected ? "grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600" : "grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"}>
-          {notifyConnected ? <CheckCircle2 className="size-5" /> : <BellRing className="size-5" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-slate-900">{L.notifyTitle}</h2>
-          <p className="text-sm text-slate-500">{notifyConnected ? L.notifyOn : L.notifyText}</p>
-        </div>
-        {notifyConnected ? (
-          <ActionButton action={disconnectNotify.bind(null, botId)} variant="secondary" size="sm">
-            {L.notifyOff}
-          </ActionButton>
-        ) : (
-          <a
-            href={connectLink}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-medium whitespace-nowrap text-white shadow-sm shadow-brand-500/30 hover:bg-brand-600"
-          >
-            <Send className="size-4" /> {L.notifyButton}
-          </a>
-        )}
-      </Card>
+      <NotifyCard
+        botId={botId}
+        connectLink={connectLink}
+        connected={notifyConnected}
+        title={L.notifyTitle}
+        text={L.notifyText}
+        onText={L.notifyOn}
+        button={L.notifyButton}
+        off={L.notifyOff}
+      />
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">

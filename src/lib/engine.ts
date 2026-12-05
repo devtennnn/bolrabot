@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { botChats, botModules, bots, users, type Bot } from "@/db/schema";
-import { HANDLERS } from "@/modules/handlers";
+import { HANDLERS, ownerReply } from "@/modules/handlers";
 import { getManifest } from "@/modules/manifests";
 import type { Config } from "@/modules/types";
 import { logActivity } from "./activity";
@@ -76,7 +76,9 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
     await logActivity({ actor: "user", action: "bot.notify_connected", userId: bot.userId, botId: bot.id });
     await api("sendMessage", {
       chat_id: m.chat.id,
-      text: "✅ Connected! New leads from this bot will be sent to this chat.\n✅ បានភ្ជាប់! ទិន្នន័យថ្មីពី Bot នេះនឹងត្រូវផ្ញើមក chat នេះ។",
+      text:
+        "✅ Connected! New leads and customer messages from this bot will arrive in this chat. Reply to a customer's message to answer them.\n\n" +
+        "✅ បានភ្ជាប់! ទិន្នន័យថ្មី និងសាររបស់អតិថិជន នឹងផ្ញើមក chat នេះ។ ចុច Reply លើសាររបស់អតិថិជន ដើម្បីឆ្លើយតប។",
     }).catch(() => {});
     return;
   }
@@ -93,11 +95,21 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
     .filter((x) => x.manifest)
     .sort((a, b) => a.manifest!.priority - b.manifest!.priority);
 
+  const notifyBot = { id: bot.id, notifyChatId: bot.notifyChatId };
+  // Live Chat: the owner's reply to a forwarded message goes back to that customer before any feature sees it.
+  if (enabled.has("live_chat")) {
+    try {
+      if (await ownerReply({ update, api, bot: notifyBot })) return;
+    } catch (e) {
+      console.error("owner reply failed", bot.id, (e as Error).message);
+    }
+  }
+
   for (const { row } of ordered) {
     const handler = HANDLERS[row.moduleId];
     if (!handler) continue;
     try {
-      if (await handler({ update, config: row.config, api, enabled, bot: { id: bot.id, notifyChatId: bot.notifyChatId } })) return;
+      if (await handler({ update, config: row.config, api, enabled, bot: notifyBot })) return;
     } catch (e) {
       // The user blocked the bot (or kicked it from a group): remember it, it is not a feature failure.
       if (e instanceof TelegramError && e.code === 403 && chat) {
