@@ -6,43 +6,50 @@ import { paymentEvents, payments, users, type Payment } from "@/db/schema";
 import { logActivity } from "./activity";
 import { config } from "./config";
 import { createKpPayment } from "./khqrpay";
+import { daysFor, isPlanId, PLANS, priceFor, type Period, type PlanId } from "./plans";
 
 const reference = () =>
   "BB" + Array.from(randomBytes(10), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
 export type CheckoutResult = { ok: true; payment: Payment } | { ok: false; error: "unavailable" | "busy" | "create_failed" };
 
-/** Creates (or reopens) the user's pending subscription payment. */
-export async function createCheckout(userId: string): Promise<CheckoutResult> {
-  // Reopen an open QR instead of starting a second payment when the user comes back.
+/** Creates (or reopens) the user's pending payment for a plan and period. */
+export async function createCheckout(userId: string, plan: PlanId, period: Period): Promise<CheckoutResult> {
+  const price = priceFor(plan, period), days = daysFor(period);
+  // Reopen an open QR for the same purchase instead of starting a second payment when the user comes back.
   const [open] = await db
     .select()
     .from(payments)
-    .where(and(eq(payments.userId, userId), eq(payments.status, "pending"), gt(payments.expiresAt, new Date(Date.now() + 30_000))))
+    .where(
+      and(
+        eq(payments.userId, userId), eq(payments.status, "pending"), eq(payments.plan, plan), eq(payments.days, days),
+        gt(payments.expiresAt, new Date(Date.now() + 30_000)),
+      ),
+    )
     .orderBy(desc(payments.createdAt))
     .limit(1);
   if (open) return { ok: true, payment: open };
 
-  const price = config.planPrice(), days = config.planDays(), ref = reference();
+  const ref = reference();
 
   if (config.devPayments()) {
     const [p] = await db
       .insert(payments)
       .values({
-        userId, reference: ref, provider: "dev", amount: price.toFixed(2), days,
+        userId, reference: ref, provider: "dev", amount: price.toFixed(2), plan, days,
         qrString: `DEV-KHQR|${ref}|${price.toFixed(2)}USD`, expiresAt: new Date(Date.now() + 10 * 60_000),
       })
       .returning();
-    await logActivity({ actor: "user", action: "billing.checkout", userId, details: { reference: ref, amount: price, provider: "dev" } });
+    await logActivity({ actor: "user", action: "billing.checkout", userId, details: { reference: ref, amount: price, plan, days, provider: "dev" } });
     return { ok: true, payment: p };
   }
   if (!config.khqrpayKey()) return { ok: false, error: "unavailable" };
 
   const [row] = await db
     .insert(payments)
-    .values({ userId, reference: ref, provider: "khqrpay", amount: price.toFixed(2), days, expiresAt: new Date(Date.now() + 5 * 60_000) })
+    .values({ userId, reference: ref, provider: "khqrpay", amount: price.toFixed(2), plan, days, expiresAt: new Date(Date.now() + 5 * 60_000) })
     .returning();
-  const r = await createKpPayment(ref, price, { plan: "pro", user: userId });
+  const r = await createKpPayment(ref, price, { plan, days: String(days), user: userId });
   if (!r.ok) {
     await db.update(payments).set({ status: "failed" }).where(eq(payments.id, row.id));
     return { ok: false, error: r.status === 429 ? "busy" : r.status === 0 || r.status >= 500 ? "create_failed" : "unavailable" };
@@ -53,25 +60,41 @@ export async function createCheckout(userId: string): Promise<CheckoutResult> {
     .set({ kpPaymentId: kp.id, qrString: kp.qr_string, checkoutUrl: kp.checkout_url ?? null, expiresAt: new Date(kp.expires_at) })
     .where(eq(payments.id, row.id))
     .returning();
-  await logActivity({ actor: "user", action: "billing.checkout", userId, details: { reference: ref, amount: price } });
+  await logActivity({ actor: "user", action: "billing.checkout", userId, details: { reference: ref, amount: price, plan, days } });
   return { ok: true, payment: saved };
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /**
- * Marks a payment paid and extends the plan, once. Days are added after the current end date when the plan is still
- * running, so paying early never loses days. Runs inside the caller's transaction.
+ * Marks a payment paid, switches the account to the plan it bought and extends it, once. Paid days still left are
+ * kept, so paying early never loses days; when the plan changes they are converted at the two plans' prices
+ * (10 days of Pro become 24 days of Starter, 10 days of Starter become 4 days of Pro). Free trial days are not
+ * converted. Runs inside the caller's transaction.
  */
-async function settle(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], p: Payment) {
+async function settle(tx: Tx, p: Payment) {
   const done = await tx
     .update(payments)
     .set({ status: "paid", paidAt: new Date() })
     .where(and(eq(payments.id, p.id), sql`${payments.status} <> 'paid'`))
     .returning({ id: payments.id });
   if (!done.length) return false;
+  const [u] = await tx.select().from(users).where(eq(users.id, p.userId)).for("update");
+  if (!u) return true;
+  const [earlier] = await tx
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.userId, u.id), eq(payments.status, "paid"), sql`${payments.id} <> ${p.id}`))
+    .limit(1);
+  const now = Date.now();
+  const newPlan: PlanId = isPlanId(p.plan) ? p.plan : "pro";
+  const oldPlan: PlanId = isPlanId(u.plan) ? u.plan : "pro";
+  let left = Math.max(0, (u.planUntil?.getTime() ?? 0) - now);
+  if (left > 0 && earlier && oldPlan !== newPlan) left = (left * PLANS[oldPlan].price) / PLANS[newPlan].price;
   await tx
     .update(users)
-    .set({ planUntil: sql`greatest(coalesce(${users.planUntil}, now()), now()) + make_interval(days => ${p.days})` })
-    .where(eq(users.id, p.userId));
+    .set({ plan: newPlan, planUntil: new Date(now + left + p.days * 86_400_000) })
+    .where(eq(users.id, u.id));
   return true;
 }
 
@@ -106,7 +129,7 @@ export async function handlePaymentEvent(eventId: string, type: string, kp: KpEv
   });
   if (typeof result === "string") return result;
   if (result.res === "paid" && result.p)
-    await logActivity({ actor: "system", action: "billing.paid", userId: result.p.userId, details: { reference: result.p.reference, amount: result.p.amount } });
+    await logActivity({ actor: "system", action: "billing.paid", userId: result.p.userId, details: { reference: result.p.reference, amount: result.p.amount, plan: result.p.plan, days: result.p.days } });
   return result.res;
 }
 

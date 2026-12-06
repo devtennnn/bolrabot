@@ -27,6 +27,8 @@ export const users = pgTable("users", {
   telegramUsername: text("telegram_username"),
   role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
   status: text("status", { enum: ["active", "suspended"] }).notNull().default("active"),
+  /** starter, pro or business (src/lib/plans.ts). Trials run on pro. */
+  plan: text("plan").notNull().default("pro"),
   planUntil: ts("plan_until"),
   createdAt: ts("created_at").notNull().defaultNow(),
   lastLoginAt: ts("last_login_at"),
@@ -153,6 +155,8 @@ export const payments = pgTable(
     provider: text("provider", { enum: ["khqrpay", "dev"] }).notNull(),
     amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
     currency: text("currency").notNull().default("USD"),
+    /** The plan this payment buys. */
+    plan: text("plan").notNull().default("pro"),
     days: integer("days").notNull(),
     status: text("status", { enum: ["pending", "paid", "expired", "failed"] }).notNull().default("pending"),
     kpPaymentId: text("kp_payment_id").unique(),

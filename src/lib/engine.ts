@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { botChats, botModules, bots, users, type Bot } from "@/db/schema";
 import { HANDLERS, ownerReply } from "@/modules/handlers";
@@ -10,6 +10,7 @@ import { logActivity } from "./activity";
 import { decrypt, randomToken } from "./crypto";
 import { isOwnerStartPayload } from "./leads";
 import { config } from "./config";
+import { allowsModule, planOf, PLANS } from "./plans";
 import { tg, TelegramError, type TgChat, type TgUpdate } from "./telegram";
 
 export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "my_chat_member"];
@@ -86,10 +87,17 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
 
   if (!active || bot.status === "paused") return;
 
-  const rows = await db
-    .select()
-    .from(botModules)
-    .where(and(eq(botModules.botId, bot.id), eq(botModules.enabled, true)));
+  // The plan decides how many bots answer (the oldest ones) and which features run.
+  const plan = planOf(owner!);
+  const allowedBots = await db.select({ id: bots.id }).from(bots).where(eq(bots.userId, bot.userId)).orderBy(asc(bots.createdAt), asc(bots.id)).limit(PLANS[plan].bots);
+  if (!allowedBots.some((b) => b.id === bot.id)) return;
+
+  const rows = (
+    await db
+      .select()
+      .from(botModules)
+      .where(and(eq(botModules.botId, bot.id), eq(botModules.enabled, true)))
+  ).filter((r) => allowsModule(plan, r.moduleId));
   const enabled = new Map<string, Config>(rows.map((r) => [r.moduleId, r.config]));
   const ordered = rows
     .map((r) => ({ row: r, manifest: getManifest(r.moduleId) }))

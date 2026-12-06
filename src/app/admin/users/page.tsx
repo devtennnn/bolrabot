@@ -1,6 +1,7 @@
 import { count, desc, eq, ilike, or } from "drizzle-orm";
 import { Search } from "lucide-react";
-import { grantDays, setUserRole, setUserStatus } from "@/app/actions/admin";
+import { grantDays, setUserPlan, setUserRole, setUserStatus } from "@/app/actions/admin";
+import { PLAN_IDS } from "@/lib/plans";
 import { ActionButton } from "@/components/controls";
 import { Badge, Card, Input, PageHeader } from "@/components/ui";
 import { f, fmtDate, timeAgo } from "@/i18n";
@@ -19,7 +20,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
   const rows = await db
     .select({
       id: users.id, email: users.email, telegramUsername: users.telegramUsername, name: users.name, role: users.role, status: users.status,
-      planUntil: users.planUntil, createdAt: users.createdAt, lastLoginAt: users.lastLoginAt, bots: count(bots.id),
+      plan: users.plan, planUntil: users.planUntil, createdAt: users.createdAt, lastLoginAt: users.lastLoginAt, bots: count(bots.id),
     })
     .from(users)
     .leftJoin(bots, eq(bots.userId, users.id))
@@ -59,7 +60,16 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                     <div className="text-xs text-slate-500">{accountLabel(u)}</div>
                   </td>
                   <td className="px-3 py-3">
-                    <Badge tone={active ? "green" : "slate"}>{active ? f(A.until, { d: fmtDate(u.planUntil, locale) }) : A.inactive}</Badge>
+                    <div className="flex flex-col items-start gap-1.5">
+                      <Badge tone={active ? "green" : "slate"}>{active ? f(A.until, { d: fmtDate(u.planUntil, locale) }) : A.inactive}</Badge>
+                      <form action={setUserPlan} className="flex items-center gap-1">
+                        <input type="hidden" name="userId" value={u.id} />
+                        <select name="plan" defaultValue={u.plan} aria-label={t.billing.title} className="h-7 rounded-lg border border-slate-200 bg-white px-1.5 text-xs">
+                          {PLAN_IDS.map((p) => <option key={p} value={p}>{t.plans.names[p]}</option>)}
+                        </select>
+                        <button className="h-7 rounded-lg px-2 text-xs font-medium text-brand-700 hover:bg-brand-50">OK</button>
+                      </form>
+                    </div>
                   </td>
                   <td className="px-3 py-3 tabular-nums">{u.bots}</td>
                   <td className="px-3 py-3 text-slate-500">{fmtDate(u.createdAt, locale)}</td>

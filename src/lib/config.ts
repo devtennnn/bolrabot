@@ -19,9 +19,7 @@ export const config = {
       .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
-  planPrice: () => Number(env("PLAN_PRICE", "20")),
-  planDays: () => Number(env("PLAN_DAYS", "30")),
-  trialDays: () => Number(env("TRIAL_DAYS", "3")),
+  trialDays: () => Number(env("TRIAL_DAYS", "7")),
   telegramApiBase: () => env("TELEGRAM_API_BASE", "https://api.telegram.org").replace(/\/+$/, ""),
   khqrpayKey: () => env("KHQRPAY_SECRET_KEY"),
   khqrpayWebhookSecret: () => env("KHQRPAY_WEBHOOK_SECRET"),

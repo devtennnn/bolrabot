@@ -1,6 +1,6 @@
 # KHGRAM
 
-Build Telegram bots without code. Users paste a bot token from @BotFather, install features from a marketplace, edit them with a live preview, and pay **$20/month** with KHQR (via [KHQRPay](https://khqrpay.dev)).
+Build Telegram bots without code. Users paste a bot token from @BotFather, install features from a marketplace, edit them with a live preview, and pay monthly or yearly with KHQR: **Starter $5** (1 bot, basic features), **Pro $12** (3 bots, every feature) or **Business $25** (10 bots); a year costs 10 months (via [KHQRPay](https://khqrpay.dev)).
 
 បង្កើត Telegram Bot ដោយមិនចាំបាច់សរសេរកូដ — គ្រាន់តែត្រូវការ Bot Token។
 
@@ -29,8 +29,8 @@ Build Telegram bots without code. Users paste a bot token from @BotFather, insta
 
 - **One webhook endpoint for all bots**: `POST /api/telegram/<bot id>`. Each bot gets its own random `secret_token` on `setWebhook`, and requests without it are refused. Updates run through the bot's enabled modules in priority order (`src/lib/engine.ts`).
 - **Tokens are encrypted** with AES-256-GCM (`ENCRYPTION_KEY`) and never shown again.
-- **Bots only reply while the owner's plan is active** (trial or paid) and the account is not suspended.
-- **Payments**: `createCheckout` creates a KHQRPay payment (`reference_id` = our reference = `Idempotency-Key`). `POST /api/payments/khqrpay` verifies `X-KHQRPay-Signature` (HMAC-SHA256, 5-minute tolerance), de-duplicates on the event id, checks the amount and extends the plan by 30 days in one transaction. This is the same protocol as the earlier `tradingjourney` project.
+- **Bots only reply while the owner's plan is active** (trial or paid) and the account is not suspended. The plan (`src/lib/plans.ts`) also decides how many bots answer (the oldest ones) and which features run; trials are on Pro.
+- **Payments**: `createCheckout` creates a KHQRPay payment (`reference_id` = our reference = `Idempotency-Key`). `POST /api/payments/khqrpay` verifies `X-KHQRPay-Signature` (HMAC-SHA256, 5-minute tolerance), de-duplicates on the event id, checks the amount, switches the account to the plan it bought and adds its days (30 or 365) in one transaction. Paid days left over are converted at the two plans' prices when the plan changes. This is the same protocol as the earlier `tradingjourney` project.
 
 ### Adding a new feature
 
