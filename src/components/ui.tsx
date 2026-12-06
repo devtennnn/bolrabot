@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 export const cn = clsx;
 
@@ -111,14 +111,35 @@ export function Stat({ label, value, hint, icon }: { label: string; value: React
   );
 }
 
+const LOGO_SHAPE = "M11 44C11 36.35 13.7 31.25 17 27C20.3 31.25 23 36.35 23 44Z M41 44C41 36.35 43.7 31.25 47 27C50.3 31.25 53 36.35 53 44Z M23.5 44C23.5 31.4 27.32 23 32 16C36.67 23 40.5 31.4 40.5 44Z M10 44h44a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z";
+const LOGO_BANDS = "M11.3 40.26h11.4v1.6h-11.4Z M12.2 36.35h9.6v1.6h-9.6Z M13.7 32.44h6.6v1.6h-6.6Z M41.3 40.26h11.4v1.6h-11.4Z M42.2 36.35h9.6v1.6h-9.6Z M43.7 32.44h6.6v1.6h-6.6Z M23.93 37.84h16.15v1.6h-16.15Z M25.2 31.4h13.6v1.6h-13.6Z M27.32 24.96h9.35v1.6h-9.35Z";
+
+/** The KHGRAM mark: Angkor's three towers on a blue tile, with a paper plane overhead (same artwork as app/icon.svg). */
+export function LogoMark({ className }: { className?: string }) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <svg viewBox="0 0 64 64" className={cn("size-8 shrink-0", className)} aria-hidden>
+      <defs>
+        <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#0ea5e9" />
+          <stop offset="1" stopColor="#1d4ed8" />
+        </linearGradient>
+        <mask id={`${id}m`}>
+          <rect width="64" height="64" fill="#fff" />
+          <path d={LOGO_BANDS} fill="#000" />
+        </mask>
+      </defs>
+      <rect width="64" height="64" rx="16" fill={`url(#${id}g)`} />
+      <path d={LOGO_SHAPE} fill="#fff" mask={`url(#${id}m)`} />
+      <path d="M54 9 42 14l5 1.4Z" fill="#fde68a" />
+    </svg>
+  );
+}
+
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2 font-semibold tracking-tight text-slate-900", className)}>
-      <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-indigo-500 text-white shadow-md shadow-brand-500/30">
-        <svg viewBox="0 0 24 24" className="size-4.5" fill="currentColor" aria-hidden>
-          <path d="M21.9 4.4 18.7 19.3c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.1l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.4Z" />
-        </svg>
-      </span>
+    <span className={cn("inline-flex items-center gap-2 font-bold tracking-tight text-slate-900", className)}>
+      <LogoMark className="drop-shadow-md drop-shadow-sky-500/30" />
       KHGRAM
     </span>
   );
