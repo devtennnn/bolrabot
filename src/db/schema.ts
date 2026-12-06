@@ -18,9 +18,13 @@ const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
+  /** Null for accounts created by signing in with Telegram. */
+  email: text("email").unique(),
   name: text("name").notNull().default(""),
-  passwordHash: text("password_hash").notNull(),
+  /** Null when the account has no password (Telegram sign-in only). */
+  passwordHash: text("password_hash"),
+  telegramId: bigint("telegram_id", { mode: "number" }).unique(),
+  telegramUsername: text("telegram_username"),
   role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
   status: text("status", { enum: ["active", "suspended"] }).notNull().default("active"),
   planUntil: ts("plan_until"),
@@ -242,3 +246,31 @@ export type Lead = typeof leads.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type SupportMessage = typeof supportMessages.$inferSelect;
+
+/** Platform-wide settings set from the admin panel, such as the Telegram sign-in bot. */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * One "Sign in with Telegram" attempt. The browser holds a secret in a cookie; the person confirms in the sign-in
+ * bot, which fills in their Telegram account; the browser then exchanges the approved request for a session.
+ * With userId set it links Telegram to that signed-in account instead.
+ */
+export const loginRequests = pgTable("login_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull().unique(),
+  browserHash: text("browser_hash").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  locale: text("locale").notNull().default("km"),
+  device: text("device").notNull().default(""),
+  status: text("status", { enum: ["pending", "approved", "denied", "used"] }).notNull().default("pending"),
+  telegramId: bigint("telegram_id", { mode: "number" }),
+  telegramName: text("telegram_name"),
+  telegramUsername: text("telegram_username"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+});
+export type LoginRequest = typeof loginRequests.$inferSelect;

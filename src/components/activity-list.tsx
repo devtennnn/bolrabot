@@ -1,4 +1,4 @@
-import { Activity, Bot, CreditCard, LogIn, Puzzle, Shield, UserPlus, type LucideIcon } from "lucide-react";
+import { Activity, Bot, CreditCard, LogIn, Puzzle, Send, Shield, UserPlus, type LucideIcon } from "lucide-react";
 import { dicts, f, fmtDateTime, timeAgo, type Locale } from "@/i18n";
 import { getManifest } from "@/modules/manifests";
 import { cn } from "./ui";
@@ -21,6 +21,7 @@ function iconFor(action: string): [LucideIcon, string] {
   if (action.startsWith("admin")) return [Shield, "bg-violet-50 text-violet-600"];
   if (action === "account.signup") return [UserPlus, "bg-amber-50 text-amber-600"];
   if (action === "account.login") return [LogIn, "bg-slate-100 text-slate-500"];
+  if (action.startsWith("account.telegram")) return [Send, "bg-sky-50 text-sky-600"];
   return [Activity, "bg-slate-100 text-slate-500"];
 }
 
@@ -30,6 +31,7 @@ function detailText(r: ActivityRow, locale: Locale) {
   const parts: string[] = [];
   if (typeof d.module === "string") parts.push(getManifest(d.module, locale)?.name ?? d.module);
   if (typeof d.username === "string") parts.push("@" + d.username);
+  if (d.via === "telegram") parts.push("Telegram");
   if (typeof d.target === "string") parts.push(d.target);
   if (typeof d.days === "number") parts.push(f(t.days, { n: `${d.days > 0 ? "+" : ""}${d.days}` }));
   if (typeof d.role === "string") parts.push(`→ ${d.role}`);

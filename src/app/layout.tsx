@@ -12,7 +12,7 @@ export const viewport: Viewport = { viewportFit: "cover", themeColor: "#ffffff" 
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: { default: t.meta.title, template: "%s · BolraBot" }, description: t.meta.description };
+  return { title: { default: t.meta.title, template: "%s · KHGRAM" }, description: t.meta.description };
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

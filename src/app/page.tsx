@@ -214,7 +214,7 @@ export default async function Home() {
             <LocaleSwitcher />
           </div>
           <p className="flex items-center gap-1.5">
-            <Lock className="size-3.5" /> {L.footer} · © {new Date().getFullYear()} BolraBot
+            <Lock className="size-3.5" /> {L.footer} · © {new Date().getFullYear()} KHGRAM
           </p>
         </div>
       </footer>

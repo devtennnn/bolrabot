@@ -1,4 +1,4 @@
-# BolraBot
+# KHGRAM
 
 Build Telegram bots without code. Users paste a bot token from @BotFather, install features from a marketplace, edit them with a live preview, and pay **$20/month** with KHQR (via [KHQRPay](https://khqrpay.dev)).
 

@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/sidebar";
 import { db } from "@/db";
 import { bots, payments } from "@/db/schema";
 import { daysUntil, hasActivePlan, requireUser } from "@/lib/auth";
+import { accountLabel } from "@/lib/account-label";
 import { config } from "@/lib/config";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
@@ -25,7 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="min-h-screen">
-      <Sidebar bots={myBots} user={{ name: user.name, email: user.email }} isAdmin={user.role === "admin"} />
+      <Sidebar bots={myBots} user={{ name: user.name, sub: accountLabel(user) }} isAdmin={user.role === "admin"} />
       <div className="lg:pl-64">
         {!active && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">

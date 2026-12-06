@@ -1,4 +1,4 @@
-import { desc, eq, lt } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import Link from "next/link";
 import { ActivityList } from "@/components/activity-list";
 import { buttonClass, Card, PageHeader } from "@/components/ui";
@@ -14,7 +14,7 @@ export default async function AdminActivity({ searchParams }: PageProps<"/admin/
   const { t, locale } = await getT();
   const before = Number((await searchParams).before) || 0;
   const rows = await db
-    .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: users.email, botUsername: bots.username })
+    .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: sql<string | null>`coalesce(${users.email}, '@' || ${users.telegramUsername}, ${users.name})`, botUsername: bots.username })
     .from(activityLogs)
     .leftJoin(users, eq(activityLogs.userId, users.id))
     .leftJoin(bots, eq(activityLogs.botId, bots.id))

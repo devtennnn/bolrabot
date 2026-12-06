@@ -13,7 +13,7 @@ export type BotLink = { id: string; name: string; username: string; status: stri
 export const dot = (s: string) => (s === "active" ? "bg-emerald-500" : s === "paused" ? "bg-amber-400" : "bg-rose-500");
 
 /** Phone navigation: a slim top bar, a fixed bottom tab bar, and a "More" sheet for everything else. */
-export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; email: string }; isAdmin: boolean }) {
+export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean }) {
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -111,13 +111,16 @@ export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { na
             >
               <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden />
               <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
-                <div className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-semibold text-white">
-                  {(user.name || user.email).slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1 leading-tight">
-                  <div className="truncate font-medium text-slate-900">{user.name || t.nav.account}</div>
-                  <div className="truncate text-xs text-slate-500">{user.email}</div>
-                </div>
+                <Link href="/dashboard/account" onClick={close} className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-semibold text-white">
+                    {(user.name || user.sub).slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="truncate font-medium text-slate-900">{user.name || t.nav.account}</div>
+                    <div className="truncate text-xs text-slate-500">{user.sub}</div>
+                  </div>
+                  <ChevronRight className="size-4 text-slate-300" />
+                </Link>
                 <button type="button" onClick={close} className="rounded-full p-2 text-slate-400 active:bg-slate-200" aria-label={t.nav.close}>
                   <X className="size-5" />
                 </button>
