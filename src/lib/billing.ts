@@ -2,10 +2,12 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { Locale } from "@/i18n";
 import { paymentEvents, payments, users, type Payment } from "@/db/schema";
 import { logActivity } from "./activity";
 import { config } from "./config";
 import { createKpPayment } from "./khqrpay";
+import { sendReceipt } from "./receipt";
 import { daysFor, isPlanId, PLANS, priceFor, type Period, type PlanId } from "./plans";
 
 const reference = () =>
@@ -14,7 +16,7 @@ const reference = () =>
 export type CheckoutResult = { ok: true; payment: Payment } | { ok: false; error: "unavailable" | "busy" | "create_failed" };
 
 /** Creates (or reopens) the user's pending payment for a plan and period. */
-export async function createCheckout(userId: string, plan: PlanId, period: Period): Promise<CheckoutResult> {
+export async function createCheckout(userId: string, plan: PlanId, period: Period, locale: Locale = "km"): Promise<CheckoutResult> {
   const price = priceFor(plan, period), days = daysFor(period);
   // Reopen an open QR for the same purchase instead of starting a second payment when the user comes back.
   const [open] = await db
@@ -36,7 +38,7 @@ export async function createCheckout(userId: string, plan: PlanId, period: Perio
     const [p] = await db
       .insert(payments)
       .values({
-        userId, reference: ref, provider: "dev", amount: price.toFixed(2), plan, days,
+        userId, reference: ref, provider: "dev", amount: price.toFixed(2), plan, days, locale,
         qrString: `DEV-KHQR|${ref}|${price.toFixed(2)}USD`, expiresAt: new Date(Date.now() + 10 * 60_000),
       })
       .returning();
@@ -47,7 +49,7 @@ export async function createCheckout(userId: string, plan: PlanId, period: Perio
 
   const [row] = await db
     .insert(payments)
-    .values({ userId, reference: ref, provider: "khqrpay", amount: price.toFixed(2), plan, days, expiresAt: new Date(Date.now() + 5 * 60_000) })
+    .values({ userId, reference: ref, provider: "khqrpay", amount: price.toFixed(2), plan, days, locale, expiresAt: new Date(Date.now() + 5 * 60_000) })
     .returning();
   const r = await createKpPayment(ref, price, { plan, days: String(days), user: userId });
   if (!r.ok) {
@@ -91,10 +93,9 @@ async function settle(tx: Tx, p: Payment) {
   const oldPlan: PlanId = isPlanId(u.plan) ? u.plan : "pro";
   let left = Math.max(0, (u.planUntil?.getTime() ?? 0) - now);
   if (left > 0 && earlier && oldPlan !== newPlan) left = (left * PLANS[oldPlan].price) / PLANS[newPlan].price;
-  await tx
-    .update(users)
-    .set({ plan: newPlan, planUntil: new Date(now + left + p.days * 86_400_000) })
-    .where(eq(users.id, u.id));
+  const until = new Date(now + left + p.days * 86_400_000);
+  await tx.update(users).set({ plan: newPlan, planUntil: until }).where(eq(users.id, u.id));
+  await tx.update(payments).set({ validUntil: until }).where(eq(payments.id, p.id));
   return true;
 }
 
@@ -130,6 +131,7 @@ export async function handlePaymentEvent(eventId: string, type: string, kp: KpEv
   if (typeof result === "string") return result;
   if (result.res === "paid" && result.p)
     await logActivity({ actor: "system", action: "billing.paid", userId: result.p.userId, details: { reference: result.p.reference, amount: result.p.amount, plan: result.p.plan, days: result.p.days } });
+  if (result.res === "paid" && result.p) await sendReceipt(result.p.id); // never throws: a receipt must not fail the webhook
   return result.res;
 }
 
@@ -144,6 +146,9 @@ export async function settleDevPayment(paymentId: string, userId: string) {
       .for("update");
     return p ? settle(tx, p) : false;
   });
-  if (ok) await logActivity({ actor: "system", action: "billing.paid", userId, details: { payment: paymentId, provider: "dev" } });
+  if (ok) {
+    await logActivity({ actor: "system", action: "billing.paid", userId, details: { payment: paymentId, provider: "dev" } });
+    await sendReceipt(paymentId);
+  }
   return ok;
 }

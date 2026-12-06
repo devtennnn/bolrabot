@@ -111,7 +111,10 @@ export default async function Billing({ searchParams }: PageProps<"/dashboard/bi
                     <span className="font-medium">${Number(p.amount).toFixed(2)}</span>
                     <span className="ml-2 text-xs text-slate-400">{P.names[p.plan] ?? p.plan} · {p.days >= 365 ? P.yearly : P.monthly}</span>
                   </td>
-                  <td className="px-5 py-3"><Badge tone={status === "paid" ? "green" : status === "pending" ? "amber" : "slate"}>{B.statuses[status] ?? status}</Badge></td>
+                  <td className="px-5 py-3">
+                    <Badge tone={status === "paid" ? "green" : status === "pending" ? "amber" : "slate"}>{B.statuses[status] ?? status}</Badge>
+                    {status === "paid" && <Link href={`/invoice/${p.id}`} className="ml-3 text-xs font-medium text-brand-600 hover:underline">{B.invoice}</Link>}
+                  </td>
                 </tr>
               );
             })}
