@@ -1,13 +1,15 @@
-import { ArrowRight, Bot, Check, KeyRound, LayoutDashboard, Lock, QrCode, Sparkles, Zap } from "lucide-react";
-import Link from "next/link";
+import { ArrowRight, Bot, Check, KeyRound, QrCode, Sparkles, Zap } from "lucide-react";
+import { JsonLd } from "@/components/json-ld";
 import { HeroFlow } from "@/components/landing/hero-flow";
+import { SiteFooter } from "@/components/landing/site-footer";
+import { SiteHeader } from "@/components/landing/site-header";
+import { config } from "@/lib/config";
 import { ModuleIcon } from "@/components/module-icon";
-import { Card, LinkButton, Logo } from "@/components/ui";
+import { Card, LinkButton } from "@/components/ui";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getModules } from "@/modules/manifests";
-import { LocaleSwitcher } from "@/components/locale-switcher";
 
 const PRICE = Number(process.env.PLAN_PRICE ?? 20);
 const TRIAL = Number(process.env.TRIAL_DAYS ?? 3);
@@ -17,36 +19,32 @@ export default async function Home() {
   const { t, locale } = await getT();
   const L = t.landing;
   const MODULES = getModules(locale);
+  const base = config.appUrl();
 
   return (
     <div className="overflow-x-hidden bg-white">
-      {/* nav */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/60 bg-white/75 backdrop-blur-lg">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <Link href="/">
-            <Logo />
-          </Link>
-          <nav className="hidden items-center gap-8 text-sm text-slate-600 md:flex">
-            <a href="#features" className="hover:text-slate-900">{L.nav.features}</a>
-            <a href="#how" className="hover:text-slate-900">{L.nav.how}</a>
-            <a href="#pricing" className="hover:text-slate-900">{L.nav.pricing}</a>
-            <a href="#faq" className="hover:text-slate-900">{L.nav.faq}</a>
-          </nav>
-          <div className="flex items-center gap-2">
-            <LocaleSwitcher />
-            {user ? (
-              <LinkButton href="/dashboard" size="sm">
-                <LayoutDashboard className="size-4" /> {t.common.dashboard}
-              </LinkButton>
-            ) : (
-              <>
-                <LinkButton href="/login" variant="ghost" size="sm">{t.common.signIn}</LinkButton>
-                <span className="hidden sm:contents"><LinkButton href="/signup" size="sm">{t.common.startFree}</LinkButton></span>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            { "@type": "Organization", "@id": `${base}/#org`, name: "KHGRAM", url: base, logo: `${base}/brand/khgram-icon.png` },
+            { "@type": "WebSite", "@id": `${base}/#website`, name: "KHGRAM", url: base, inLanguage: ["km", "en"], publisher: { "@id": `${base}/#org` } },
+            {
+              "@type": "SoftwareApplication",
+              name: "KHGRAM",
+              url: base,
+              applicationCategory: "BusinessApplication",
+              operatingSystem: "Web, Telegram",
+              description: t.meta.description,
+              image: `${base}/opengraph-image.jpg`,
+              offers: { "@type": "Offer", price: PRICE, priceCurrency: "USD" },
+              publisher: { "@id": `${base}/#org` },
+            },
+            { "@type": "FAQPage", mainEntity: L.faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+          ],
+        }}
+      />
+      <SiteHeader home />
 
       {/* hero */}
       <section className="relative">
@@ -207,17 +205,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-100 py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-sm text-slate-500 sm:flex-row">
-          <div className="flex items-center gap-4">
-            <Logo className="text-sm" />
-            <LocaleSwitcher />
-          </div>
-          <p className="flex items-center gap-1.5">
-            <Lock className="size-3.5" /> {L.footer} · © {new Date().getFullYear()} KHGRAM
-          </p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

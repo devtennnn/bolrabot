@@ -31,7 +31,7 @@ const en = {
   time: { never: "never", justNow: "just now", m: "{n}m ago", h: "{n}h ago", d: "{n}d ago" },
 
   landing: {
-    nav: { features: "Features", how: "How it works", pricing: "Pricing", faq: "FAQ" },
+    nav: { features: "Features", how: "How it works", pricing: "Pricing", faq: "FAQ", guides: "Guides" },
     badge: "No code. Just your bot token.",
     h1Before: "Build your ",
     h1Highlight: "Telegram bot",
@@ -103,6 +103,20 @@ const en = {
       amount: "5,000 KHR",
       paid: "✅ 5,000៛ received. Thank you!\nYour coffee is ready in 10 minutes ☕",
     },
+  },
+
+  guides: {
+    title: "Telegram Bot guides",
+    description: "Step-by-step guides in Khmer: create a Telegram bot, get a bot token, sell with KHQR and reply to customers automatically.",
+    intro: "Step-by-step guides (in Khmer) for business owners who want to sell and answer customers with a Telegram bot.",
+    read: "Read",
+    updated: "Last updated {date}",
+    faqTitle: "Related questions",
+    tip: "Tip",
+    more: "More guides",
+    all: "All guides",
+    ctaTitle: "Build your bot now",
+    ctaText: "Paste your token, pick features, and your bot is live in minutes. No code needed.",
   },
 
   auth: {
