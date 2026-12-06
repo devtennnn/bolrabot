@@ -1,5 +1,5 @@
 "use client";
-import { Activity, CreditCard, LayoutDashboard, LogOut, Plus, Shield, Store } from "lucide-react";
+import { Activity, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Plus, Shield, Store } from "lucide-react";
 import { dot, MobileNav, type BotLink } from "./mobile-nav";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,16 +9,17 @@ import { LocaleSwitcher } from "./locale-switcher";
 import { cn, Logo } from "./ui";
 
 
-type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing"; icon: typeof Store; exact?: boolean };
+type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing" | "help"; icon: typeof Store; exact?: boolean };
 const NAV: NavItem[] = [
   { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/marketplace", key: "marketplace", icon: Store },
   { href: "/dashboard/activity", key: "activity", icon: Activity },
   { href: "/dashboard/billing", key: "billing", icon: CreditCard },
+  { href: "/dashboard/help", key: "help", icon: LifeBuoy },
 ];
 
 
-export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean }) {
+export function Sidebar({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean; helpUnread?: number }) {
   const path = usePathname();
   const t = useT();
   const active = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
@@ -38,7 +39,8 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
         <nav className="mt-8 space-y-1">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={item(active(n.href, n.exact))}>
-              <n.icon className="size-4" /> {t.nav[n.key]}
+              <n.icon className="size-4" /> <span className="flex-1">{t.nav[n.key]}</span>
+              {n.key === "help" && helpUnread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">{helpUnread}</span>}
             </Link>
           ))}
         </nav>
@@ -91,7 +93,7 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
       </aside>
 
       {/* mobile: slim header on top, thumb-friendly tab bar at the bottom */}
-      <MobileNav bots={bots} user={user} isAdmin={isAdmin} />
+      <MobileNav bots={bots} user={user} isAdmin={isAdmin} helpUnread={helpUnread} />
     </>
   );
 }

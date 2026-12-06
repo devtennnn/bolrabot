@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Activity, ChevronRight, CreditCard, Home, LogOut, Menu, Plus, Shield, Store, X } from "lucide-react";
+import { Activity, ChevronRight, CreditCard, Home, LifeBuoy, LogOut, Menu, Plus, Shield, Store, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,7 +13,7 @@ export type BotLink = { id: string; name: string; username: string; status: stri
 export const dot = (s: string) => (s === "active" ? "bg-emerald-500" : s === "paused" ? "bg-amber-400" : "bg-rose-500");
 
 /** Phone navigation: a slim top bar, a fixed bottom tab bar, and a "More" sheet for everything else. */
-export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean }) {
+export function MobileNav({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean; helpUnread?: number }) {
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -36,7 +36,7 @@ export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { na
   const onHome = path === "/dashboard" || (path.startsWith("/dashboard/bots/") && !onNew);
   const onMarket = path.startsWith("/dashboard/marketplace");
   const onBilling = path.startsWith("/dashboard/billing");
-  const onMore = open || path.startsWith("/dashboard/activity");
+  const onMore = open || path.startsWith("/dashboard/activity") || path.startsWith("/dashboard/help");
   const close = () => setOpen(false);
 
   const tab = (on: boolean) =>
@@ -151,6 +151,11 @@ export function MobileNav({ bots, user, isAdmin }: { bots: BotLink[]; user: { na
               </div>
 
               <div className="mt-5 space-y-1 border-t border-slate-100 pt-4">
+                <Link href="/dashboard/help" onClick={close} className={row(path.startsWith("/dashboard/help"))}>
+                  <LifeBuoy className="size-5 text-slate-400" /> <span className="flex-1">{t.nav.help}</span>
+                  {helpUnread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">{helpUnread}</span>}
+                  <ChevronRight className="size-4 text-slate-300" />
+                </Link>
                 <Link href="/dashboard/activity" onClick={close} className={row(path.startsWith("/dashboard/activity"))}>
                   <Activity className="size-5 text-slate-400" /> <span className="flex-1">{t.nav.activity}</span>
                   <ChevronRight className="size-4 text-slate-300" />

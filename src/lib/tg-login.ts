@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { appSettings, loginRequests, type LoginRequest } from "@/db/schema";
 import type { Locale } from "@/i18n";
 import { config } from "./config";
+import { handleHelpMessage } from "./help";
 import { tg, type TgCallbackQuery, type TgMessage, type TgUpdate } from "./telegram";
 
 /** The platform's own sign-in bot, set by an admin. Separate from the bots customers connect. */
@@ -63,7 +64,6 @@ export const LOGIN_TEXT = {
     denied: "❌ បានបដិសេធ។ គ្មាននរណាបានចូលទេ។",
     expired: "⌛ តំណចូលនេះហួសពេល ឬបានប្រើរួចហើយ។ សូមត្រឡប់ទៅវេបសាយ ហើយចុច «ចូលជាមួយ Telegram» ម្តងទៀត។",
     other: "⚠️ តំណចូលនេះត្រូវបានបើកដោយគណនី Telegram ផ្សេង។",
-    hello: "👋 នេះជា bot សម្រាប់ចូល KHGRAM។\n\nបើកវេបសាយ {url} ហើយចុច «ចូលជាមួយ Telegram»។",
   },
   en: {
     ask: "🔐 Sign in to KHGRAM\n\nSomeone is signing in to KHGRAM with this Telegram account.\nDevice: {device}\n\nOnly press “✅ Confirm” if you just pressed “Sign in with Telegram” on the website yourself. If someone sent you this link, press “❌ Not me”.",
@@ -74,7 +74,6 @@ export const LOGIN_TEXT = {
     denied: "❌ Declined. Nobody was signed in.",
     expired: "⌛ This sign-in link has expired or was already used. Go back to the website and press “Sign in with Telegram” again.",
     other: "⚠️ This sign-in link was opened by a different Telegram account.",
-    hello: "👋 This bot signs you in to KHGRAM.\n\nOpen {url} and press “Sign in with Telegram”.",
   },
 } as const;
 
@@ -94,7 +93,7 @@ async function onMessage(token: string, msg: TgMessage) {
   if (msg.chat.type !== "private" || !msg.from || msg.from.is_bot) return;
   const m = /^\/start(?:@\w+)?\s+login_([A-Za-z0-9_-]{20,60})$/.exec((msg.text ?? "").trim());
   if (!m) {
-    await tg(token, "sendMessage", { chat_id: msg.chat.id, text: fill(LOGIN_TEXT.km.hello, { url: config.appUrl() }) + "\n\n" + fill(LOGIN_TEXT.en.hello, { url: config.appUrl() }) });
+    await handleHelpMessage(token, msg); // anything else is a support conversation
     return;
   }
   const r = await pending(eq(loginRequests.tokenHash, sha256(m[1])));
@@ -141,7 +140,10 @@ async function onCallback(token: string, q: TgCallbackQuery) {
   if (q.message) await tg(token, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text }).catch(() => {});
 }
 
-/** Handles one update of the sign-in bot: /start login_<token> asks to confirm, the buttons approve or decline. */
+/**
+ * Handles one update of the sign-in bot: /start login_<token> asks to confirm, the buttons approve or decline.
+ * Other messages are support: customers write to KHGRAM, admins reply to answer them (src/lib/help.ts).
+ */
 export async function handleLoginUpdate(token: string, update: TgUpdate) {
   if (update.message) await onMessage(token, update.message);
   else if (update.callback_query) await onCallback(token, update.callback_query);

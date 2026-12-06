@@ -7,6 +7,7 @@ import { bots, payments } from "@/db/schema";
 import { daysUntil, hasActivePlan, requireUser } from "@/lib/auth";
 import { accountLabel } from "@/lib/account-label";
 import { PLANS } from "@/lib/plans";
+import { unreadForCustomer } from "@/lib/help";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 
@@ -23,10 +24,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.userId, user.id), eq(payments.status, "paid"))).limit(1);
   const onTrial = active && !paid;
   const daysLeft = daysUntil(user.planUntil);
+  const helpUnread = await unreadForCustomer(user.id);
 
   return (
     <div className="min-h-screen">
-      <Sidebar bots={myBots} user={{ name: user.name, sub: accountLabel(user) }} isAdmin={user.role === "admin"} />
+      <Sidebar bots={myBots} user={{ name: user.name, sub: accountLabel(user) }} isAdmin={user.role === "admin"} helpUnread={helpUnread} />
       <div className="lg:pl-64">
         {!active && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">
