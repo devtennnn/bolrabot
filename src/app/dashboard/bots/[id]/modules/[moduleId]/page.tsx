@@ -146,7 +146,7 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
         />
       )}
       {m.panel === "broadcast" && <BroadcastPanel botId={bot.id} subscribers={subs.n} enabled={row.enabled} />}
-      <ModuleConfigForm botId={bot.id} moduleId={m.id} initial={row.config} botName={bot.name} username={bot.username} />
+      <ModuleConfigForm botId={bot.id} moduleId={m.id} initial={{ ...m.defaults, ...row.config }} /* settings added after install start at their default */ botName={bot.name} username={bot.username} />
     </>
   );
 }
