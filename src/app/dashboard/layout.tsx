@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { bots, payments } from "@/db/schema";
 import { daysUntil, hasActivePlan, requireUser } from "@/lib/auth";
 import { accountLabel } from "@/lib/account-label";
-import { config } from "@/lib/config";
+import { PLANS } from "@/lib/plans";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 
@@ -39,7 +39,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-brand-800">
             <Clock className="size-4" />
             {f(B.trial, { n: daysLeft })}
-            <Link href="/dashboard/billing" className="font-semibold underline underline-offset-2">{f(B.subscribe, { p: config.planPrice() })}</Link>
+            <Link href="/dashboard/billing" className="font-semibold underline underline-offset-2">{f(B.subscribe, { p: PLANS.starter.price })}</Link>
           </div>
         )}
         {active && !onTrial && daysLeft <= 3 && (

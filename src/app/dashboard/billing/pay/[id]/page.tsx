@@ -18,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PayPage({ params }: PageProps<"/dashboard/billing/pay/[id]">) {
   const user = await requireUser();
-  const B = (await getT()).t.billing;
+  const { t } = await getT();
+  const B = t.billing;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [p] = await db.select().from(payments).where(and(eq(payments.id, id), eq(payments.userId, user.id))).limit(1);
@@ -38,7 +39,7 @@ export default async function PayPage({ params }: PageProps<"/dashboard/billing/
           <div className="absolute bottom-0 right-0 h-6 w-10 translate-y-1/2 bg-white [clip-path:polygon(100%_0,0_50%,100%_100%)]" />
         </div>
         <div className="px-8 pb-8 pt-6">
-          <div className="text-sm text-slate-500">{f(B.planLine, { n: p.days })}</div>
+          <div className="text-sm text-slate-500">{f(B.planLine, { n: p.days, plan: t.plans.names[p.plan] ?? p.plan })}</div>
           <div className="mt-1 text-3xl font-bold tracking-tight">
             {Number(p.amount).toFixed(2)} <span className="text-base font-medium text-slate-500">{p.currency}</span>
           </div>

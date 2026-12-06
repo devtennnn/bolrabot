@@ -8,6 +8,7 @@ import { ensureMenu } from "@/lib/commands";
 import { hasActivePlan, requireUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { tg, TelegramError } from "@/lib/telegram";
+import { allowsModule, planOf } from "@/lib/plans";
 import { getManifest } from "@/modules/manifests";
 import { sanitizeConfig } from "@/modules/types";
 import { getT } from "@/i18n/server";
@@ -29,6 +30,7 @@ export async function installModule(botId: string, moduleId: string) {
   const { locale } = await getT();
   const m = getManifest(moduleId, locale); // example texts in the user's language
   if (!m) throw new Error("Unknown feature");
+  if (!allowsModule(planOf(user), moduleId)) return; // the page offers an upgrade instead
   await db.insert(botModules).values({ botId, moduleId, config: m.defaults }).onConflictDoNothing();
   await ensureMenu(bot);
   await logActivity({ actor: "user", action: "module.install", userId: user.id, botId, details: { module: moduleId } });
@@ -47,6 +49,7 @@ export async function uninstallModule(botId: string, moduleId: string) {
 export async function setModuleEnabled(botId: string, moduleId: string, enabled: boolean) {
   const user = await requireUser();
   await ownBot(user.id, botId);
+  if (enabled && !allowsModule(planOf(user), moduleId)) return;
   await db
     .update(botModules)
     .set({ enabled, updatedAt: new Date() })
@@ -86,6 +89,7 @@ export async function sendBroadcast(botId: string, text: string): Promise<{ ok: 
   const user = await requireUser();
   const E = (await getT()).t.broadcast.errors;
   if (!hasActivePlan(user)) return { ok: false, error: E.expired };
+  if (!allowsModule(planOf(user), "broadcast")) return { ok: false, error: E.upgrade };
   const bot = await ownBot(user.id, botId);
   const [mod] = await db
     .select()

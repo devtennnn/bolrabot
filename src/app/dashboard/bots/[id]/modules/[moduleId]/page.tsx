@@ -14,6 +14,8 @@ import { Card } from "@/components/ui";
 import { db } from "@/db";
 import { botChats, botModules, images, leads, orders, products, supportMessages } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { allowsModule, planOf } from "@/lib/plans";
+import { PlanBadge, UpgradeButton } from "@/components/plan-lock";
 import { ownerConnectLink } from "@/lib/leads";
 import { normCommand } from "@/modules/handlers";
 import { getManifest } from "@/modules/manifests";
@@ -81,9 +83,16 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           <ModuleIcon id={m.id} icon={m.icon} size="lg" />
           <h1 className="mt-4 text-xl font-semibold">{m.name}</h1>
           <p className="mt-2 max-w-md text-sm text-slate-500">{m.description}</p>
-          <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" size="md" className="mt-6">
-            {f(t.bot.installOn, { u: bot.username })}
-          </ActionButton>
+{allowsModule(planOf(user), m.id) ? (
+            <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" size="md" className="mt-6">
+              {f(t.bot.installOn, { u: bot.username })}
+            </ActionButton>
+          ) : (
+            <div className="mt-6 flex flex-col items-center gap-3">
+              <PlanBadge moduleId={m.id} P={t.plans} />
+              <UpgradeButton P={t.plans} size="md" />
+            </div>
+          )}
         </Card>
       </>
     );
@@ -106,6 +115,7 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
           <h1 className="text-2xl font-semibold tracking-tight">{m.name}</h1>
           <p className="text-sm text-slate-500">{m.description}</p>
         </div>
+        {!allowsModule(planOf(user), m.id) && <PlanBadge moduleId={m.id} P={t.plans} />}
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
           <span className="text-sm font-medium text-slate-700">{row.enabled ? t.status.on : t.status.off}</span>
           <ActionSwitch checked={row.enabled} action={setModuleEnabled.bind(null, bot.id, m.id)} label={f(t.bot.enable, { name: m.name })} />

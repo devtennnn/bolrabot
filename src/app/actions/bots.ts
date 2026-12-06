@@ -9,13 +9,12 @@ import { requireUser } from "@/lib/auth";
 import { encrypt, decrypt, randomToken } from "@/lib/crypto";
 import { ensureMenu } from "@/lib/commands";
 import { registerWebhook } from "@/lib/engine";
+import { planOf, PLANS } from "@/lib/plans";
 import { tg, TelegramError, TOKEN_RE, type TgUser } from "@/lib/telegram";
 import { getManifest } from "@/modules/manifests";
 import type { FormState } from "./auth";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
-
-const MAX_BOTS = 5;
 
 async function ownBot(userId: string, botId: string) {
   const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, userId))).limit(1);
@@ -31,7 +30,8 @@ export async function connectBot(_: FormState, form: FormData): Promise<FormStat
   if (!TOKEN_RE.test(token)) return { error: E.format };
 
   const mine = await db.select({ id: bots.id }).from(bots).where(eq(bots.userId, user.id));
-  if (mine.length >= MAX_BOTS) return { error: f(E.max, { n: MAX_BOTS }) };
+  const max = PLANS[planOf(user)].bots;
+  if (mine.length >= max) return { error: f(E.max, { n: max }) };
 
   let me: TgUser;
   try {

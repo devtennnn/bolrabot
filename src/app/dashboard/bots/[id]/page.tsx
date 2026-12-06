@@ -10,6 +10,8 @@ import { getT } from "@/i18n/server";
 import { db } from "@/db";
 import { botChats, botModules } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { allowsModule, planOf } from "@/lib/plans";
+import { PlanBadge, UpgradeButton } from "@/components/plan-lock";
 import { getModules } from "@/modules/manifests";
 import { getOwnBot } from "./data";
 
@@ -114,6 +116,7 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
                   <div className="flex items-center gap-2 font-medium text-slate-900">
                     {m.name}
                     {!row.enabled && <Badge>{t.status.off}</Badge>}
+                    {!allowsModule(planOf(user), m.id) && <PlanBadge moduleId={m.id} P={t.plans} />}
                   </div>
                   <div className="truncate text-sm text-slate-500">{m.tagline}</div>
                 </div>
@@ -144,9 +147,16 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
                   <div className="font-medium text-slate-900">{m.name}</div>
                 </div>
                 <p className="mt-3 flex-1 text-sm text-slate-500">{m.tagline}</p>
-                <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" className="mt-4 w-full">
-                  {T.install}
-                </ActionButton>
+{allowsModule(planOf(user), m.id) ? (
+                  <ActionButton action={installModule.bind(null, bot.id, m.id)} variant="primary" className="mt-4 w-full">
+                    {T.install}
+                  </ActionButton>
+                ) : (
+                  <div className="mt-4 flex flex-col gap-2">
+                    <PlanBadge moduleId={m.id} P={t.plans} />
+                    <UpgradeButton P={t.plans} className="w-full" />
+                  </div>
+                )}
               </Card>
             ))}
           </div>

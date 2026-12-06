@@ -4,6 +4,8 @@ import { HeroFlow } from "@/components/landing/hero-flow";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 import { config } from "@/lib/config";
+import { PLAN_IDS, PLANS } from "@/lib/plans";
+import { PlanCard } from "@/components/plan-card";
 import { ModuleIcon } from "@/components/module-icon";
 import { Card, LinkButton } from "@/components/ui";
 import { f } from "@/i18n";
@@ -11,8 +13,7 @@ import { getT } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getModules } from "@/modules/manifests";
 
-const PRICE = Number(process.env.PLAN_PRICE ?? 20);
-const TRIAL = Number(process.env.TRIAL_DAYS ?? 3);
+const TRIAL = Number(process.env.TRIAL_DAYS ?? 7);
 
 export default async function Home() {
   const user = await getCurrentUser();
@@ -37,7 +38,7 @@ export default async function Home() {
               operatingSystem: "Web, Telegram",
               description: t.meta.description,
               image: `${base}/opengraph-image.jpg`,
-              offers: { "@type": "Offer", price: PRICE, priceCurrency: "USD" },
+              offers: PLAN_IDS.map((p) => ({ "@type": "Offer", name: t.plans.names[p], price: PLANS[p].price, priceCurrency: "USD" })),
               publisher: { "@id": `${base}/#org` },
             },
             { "@type": "FAQPage", mainEntity: L.faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
@@ -141,36 +142,26 @@ export default async function Home() {
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{L.pricingTitle}</h2>
             <p className="mt-4 text-slate-500">{L.pricingText}</p>
           </div>
-          <div className="mx-auto mt-12 max-w-md">
-            <div className="relative rounded-3xl bg-gradient-to-b from-brand-400 to-indigo-500 p-px shadow-2xl shadow-brand-500/20">
-              <div className="rounded-[calc(1.5rem-1px)] bg-white p-8">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-slate-900">{L.planName}</h3>
-                  <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{L.popular}</span>
-                </div>
-                <div className="mt-5 flex items-end gap-1">
-                  <span className="text-5xl font-bold tracking-tight text-slate-900">${PRICE}</span>
-                  <span className="mb-1.5 text-slate-500">{L.perMonth}</span>
-                </div>
-                <ul className="mt-7 space-y-3 text-sm text-slate-600">
-                  {L.planItems.map((item) => (
-                    <li key={item} className="flex items-center gap-2.5">
-                      <span className="grid size-5 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-                        <Check className="size-3.5" />
-                      </span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-                <LinkButton href={user ? "/dashboard/billing" : "/signup"} size="lg" className="mt-8 w-full">
-                  {TRIAL > 0 ? f(L.ctaTrial, { n: TRIAL }) : L.ctaGetStarted}
-                </LinkButton>
-                <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-                  <QrCode className="size-3.5" /> {L.payNote}
-                </p>
-              </div>
-            </div>
+          <div className="mx-auto mt-12 grid max-w-5xl items-stretch gap-6 md:grid-cols-3">
+            {PLAN_IDS.map((plan) => (
+              <PlanCard
+                key={plan}
+                plan={plan}
+                period="month"
+                P={t.plans}
+                highlight={plan === "pro"}
+                badge={plan === "pro" && <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">{t.plans.popular}</span>}
+                action={
+                  <LinkButton href={user ? "/dashboard/billing" : "/signup"} size="lg" variant={plan === "pro" ? "primary" : "secondary"} className="w-full">
+                    {TRIAL > 0 && !user ? f(L.ctaTrial, { n: TRIAL }) : L.ctaGetStarted}
+                  </LinkButton>
+                }
+              />
+            ))}
           </div>
+          <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
+            <QrCode className="size-3.5 shrink-0" /> {L.payNote}
+          </p>
         </div>
       </section>
 
