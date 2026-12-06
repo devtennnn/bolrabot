@@ -7,6 +7,7 @@ import { f, fmtDate, timeAgo } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { db } from "@/db";
 import { bots, users } from "@/db/schema";
+import { accountLabel } from "@/lib/account-label";
 import { requireAdmin } from "@/lib/auth";
 
 export default async function AdminUsers({ searchParams }: PageProps<"/admin/users">) {
@@ -17,12 +18,12 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
   const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
   const rows = await db
     .select({
-      id: users.id, email: users.email, name: users.name, role: users.role, status: users.status,
+      id: users.id, email: users.email, telegramUsername: users.telegramUsername, name: users.name, role: users.role, status: users.status,
       planUntil: users.planUntil, createdAt: users.createdAt, lastLoginAt: users.lastLoginAt, bots: count(bots.id),
     })
     .from(users)
     .leftJoin(bots, eq(bots.userId, users.id))
-    .where(q ? or(ilike(users.email, like), ilike(users.name, like)) : undefined)
+    .where(q ? or(ilike(users.email, like), ilike(users.name, like), ilike(users.telegramUsername, like.replace(/^%@/, "%"))) : undefined)
     .groupBy(users.id)
     .orderBy(desc(users.createdAt))
     .limit(200);
@@ -55,7 +56,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                       {u.role === "admin" && <Badge tone="violet">{A.roleAdmin}</Badge>}
                       {u.status === "suspended" && <Badge tone="red">{A.suspended}</Badge>}
                     </div>
-                    <div className="text-xs text-slate-500">{u.email}</div>
+                    <div className="text-xs text-slate-500">{accountLabel(u)}</div>
                   </td>
                   <td className="px-3 py-3">
                     <Badge tone={active ? "green" : "slate"}>{active ? f(A.until, { d: fmtDate(u.planUntil, locale) }) : A.inactive}</Badge>
@@ -65,18 +66,18 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                   <td className="px-3 py-3 text-slate-500">{timeAgo(u.lastLoginAt, t)}</td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1.5">
-                      <ActionButton action={grantDays.bind(null, u.id, 30)} confirm={f(A.grantConfirm, { e: u.email })}>{A.plus30}</ActionButton>
+                      <ActionButton action={grantDays.bind(null, u.id, 30)} confirm={f(A.grantConfirm, { e: accountLabel(u) })}>{A.plus30}</ActionButton>
                       {!self && (
                         <>
                           <ActionButton
                             action={setUserRole.bind(null, u.id, u.role === "admin" ? "user" : "admin")}
-                            confirm={f(u.role === "admin" ? A.removeAdminConfirm : A.makeAdminConfirm, { e: u.email })}
+                            confirm={f(u.role === "admin" ? A.removeAdminConfirm : A.makeAdminConfirm, { e: accountLabel(u) })}
                             variant="ghost"
                           >
                             {u.role === "admin" ? A.removeAdmin : A.makeAdmin}
                           </ActionButton>
                           {u.status === "active" ? (
-                            <ActionButton action={setUserStatus.bind(null, u.id, "suspended")} confirm={f(A.suspendConfirm, { e: u.email })} variant="danger">
+                            <ActionButton action={setUserStatus.bind(null, u.id, "suspended")} confirm={f(A.suspendConfirm, { e: accountLabel(u) })} variant="danger">
                               {A.suspend}
                             </ActionButton>
                           ) : (

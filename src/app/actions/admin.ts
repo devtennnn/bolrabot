@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
+import { accountLabel } from "@/lib/account-label";
 import { requireAdmin } from "@/lib/auth";
 
 async function target(adminId: string, userId: string) {
@@ -17,7 +18,7 @@ export async function setUserStatus(userId: string, status: "active" | "suspende
   const admin = await requireAdmin();
   const u = await target(admin.id, userId);
   await db.update(users).set({ status }).where(eq(users.id, userId));
-  await logActivity({ actor: "admin", action: status === "suspended" ? "admin.suspend" : "admin.activate", userId: admin.id, details: { target: u.email } });
+  await logActivity({ actor: "admin", action: status === "suspended" ? "admin.suspend" : "admin.activate", userId: admin.id, details: { target: accountLabel(u) } });
   revalidatePath("/admin", "layout");
 }
 
@@ -31,7 +32,7 @@ export async function grantDays(userId: string, days: number) {
     .update(users)
     .set({ planUntil: sql`greatest(coalesce(${users.planUntil}, now()), now()) + make_interval(days => ${n})` })
     .where(eq(users.id, userId));
-  await logActivity({ actor: "admin", action: "admin.grant", userId: admin.id, details: { target: u.email, days: n } });
+  await logActivity({ actor: "admin", action: "admin.grant", userId: admin.id, details: { target: accountLabel(u), days: n } });
   revalidatePath("/admin", "layout");
 }
 
@@ -39,6 +40,6 @@ export async function setUserRole(userId: string, role: "user" | "admin") {
   const admin = await requireAdmin();
   const u = await target(admin.id, userId);
   await db.update(users).set({ role }).where(eq(users.id, userId));
-  await logActivity({ actor: "admin", action: "admin.role", userId: admin.id, details: { target: u.email, role } });
+  await logActivity({ actor: "admin", action: "admin.role", userId: admin.id, details: { target: accountLabel(u), role } });
   revalidatePath("/admin", "layout");
 }

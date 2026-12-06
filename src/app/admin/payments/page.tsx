@@ -4,6 +4,7 @@ import { fmtDateTime } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { db } from "@/db";
 import { payments, users } from "@/db/schema";
+import { accountLabel } from "@/lib/account-label";
 import { requireAdmin } from "@/lib/auth";
 
 export default async function AdminPayments() {
@@ -11,7 +12,7 @@ export default async function AdminPayments() {
   const { t, locale } = await getT();
   const A = t.admin;
   const rows = await db
-    .select({ p: payments, email: users.email })
+    .select({ p: payments, email: users.email, tgUser: users.telegramUsername })
     .from(payments)
     .innerJoin(users, eq(payments.userId, users.id))
     .orderBy(desc(payments.createdAt))
@@ -27,12 +28,12 @@ export default async function AdminPayments() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-slate-500">{A.noPayments}</td></tr>}
-            {rows.map(({ p, email }) => {
+            {rows.map(({ p, email, tgUser }) => {
               const status = p.status === "pending" && p.expiresAt < now ? "expired" : p.status;
               return (
                 <tr key={p.id}>
                   <td className="px-5 py-3 text-slate-600">{fmtDateTime(p.createdAt, locale)}</td>
-                  <td className="px-3 py-3">{email}</td>
+                  <td className="px-3 py-3">{accountLabel({ email, telegramUsername: tgUser })}</td>
                   <td className="px-3 py-3 font-mono text-xs text-slate-500">{p.reference}{p.provider === "dev" && <Badge className="ml-2" tone="amber">dev</Badge>}</td>
                   <td className="px-3 py-3 font-medium">${Number(p.amount).toFixed(2)}</td>
                   <td className="px-3 py-3"><Badge tone={status === "paid" ? "green" : status === "pending" ? "amber" : "slate"}>{t.billing.statuses[status] ?? status}</Badge></td>

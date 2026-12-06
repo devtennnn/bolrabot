@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signIn } from "@/app/actions/auth";
 import { AuthForm } from "@/components/auth-form";
+import { TelegramOption } from "@/components/telegram-option";
 import { getT } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,6 +16,7 @@ export default async function LoginPage() {
     <>
       <h1 className="mb-1 text-center text-2xl font-semibold tracking-tight">{A.loginTitle}</h1>
       <p className="mb-6 text-center text-sm text-slate-500">{A.loginSubtitle}</p>
+      <TelegramOption />
       <AuthForm
         action={signIn}
         submit={A.signIn}

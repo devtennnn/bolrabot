@@ -1,6 +1,8 @@
 import { count, desc, eq, gt, sql, and } from "drizzle-orm";
 import { Bot, DollarSign, MessageCircle, UserCheck, Users } from "lucide-react";
 import { ActivityList } from "@/components/activity-list";
+import { LoginBotCard } from "@/components/login-bot-card";
+import { getLoginBot } from "@/lib/tg-login";
 import { Card, PageHeader, Stat } from "@/components/ui";
 import { db } from "@/db";
 import { activityLogs, botModules, bots, payments, users } from "@/db/schema";
@@ -25,7 +27,7 @@ export default async function AdminOverview() {
     db.select({ n: count() }).from(users).where(gt(users.createdAt, monthAgo)),
     db.select({ moduleId: botModules.moduleId, n: count() }).from(botModules).groupBy(botModules.moduleId),
     db
-      .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: users.email, botUsername: bots.username })
+      .select({ id: activityLogs.id, action: activityLogs.action, actor: activityLogs.actor, details: activityLogs.details, createdAt: activityLogs.createdAt, userEmail: sql<string | null>`coalesce(${users.email}, '@' || ${users.telegramUsername}, ${users.name})`, botUsername: bots.username })
       .from(activityLogs)
       .leftJoin(users, eq(activityLogs.userId, users.id))
       .leftJoin(bots, eq(activityLogs.botId, bots.id))
@@ -33,10 +35,12 @@ export default async function AdminOverview() {
       .limit(10),
   ]);
   const maxUse = Math.max(1, ...modUsage.map((m) => m.n));
+  const loginBot = await getLoginBot();
 
   return (
     <>
       <PageHeader title={A.overviewTitle} description={A.overviewText} />
+      <LoginBotCard username={loginBot?.username ?? null} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} hint={f(A.newUsers, { n: newUsers.n })} />
         <Stat label={A.activePlans} value={paying.n} icon={<UserCheck className="size-4" />} hint={A.trialPaid} />

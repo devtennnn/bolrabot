@@ -18,7 +18,7 @@ const NAV: NavItem[] = [
 ];
 
 
-export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; email: string }; isAdmin: boolean }) {
+export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name: string; sub: string }; isAdmin: boolean }) {
   const path = usePathname();
   const t = useT();
   const active = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
@@ -73,13 +73,15 @@ export function Sidebar({ bots, user, isAdmin }: { bots: BotLink[]; user: { name
         )}
         <LocaleSwitcher className="mb-2 self-start" />
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
-          <div className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            {(user.name || user.email).slice(0, 1).toUpperCase()}
-          </div>
-          <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-sm font-medium text-slate-900">{user.name || t.nav.account}</div>
-            <div className="truncate text-xs text-slate-500">{user.email}</div>
-          </div>
+          <Link href="/dashboard/account" className="flex min-w-0 flex-1 items-center gap-3" title={t.nav.account}>
+            <div className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+              {(user.name || user.sub).slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-sm font-medium text-slate-900 hover:text-brand-600">{user.name || t.nav.account}</div>
+              <div className="truncate text-xs text-slate-500">{user.sub}</div>
+            </div>
+          </Link>
           <form action={signOut}>
             <button className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={t.common.signOut} title={t.common.signOut}>
               <LogOut className="size-4" />

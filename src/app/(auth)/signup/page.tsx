@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signUp } from "@/app/actions/auth";
 import { AuthForm } from "@/components/auth-form";
+import { TelegramOption } from "@/components/telegram-option";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 
@@ -17,6 +18,7 @@ export default async function SignupPage() {
     <>
       <h1 className="mb-1 text-center text-2xl font-semibold tracking-tight">{A.signupTitle}</h1>
       <p className="mb-6 text-center text-sm text-slate-500">{trial > 0 ? f(A.signupTrial, { n: trial }) : A.signupNoTrial}</p>
+      <TelegramOption />
       <AuthForm
         action={signUp}
         submit={A.createAccount}
