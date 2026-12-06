@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useT } from "@/i18n/client";
 import type { Dict } from "@/i18n";
 import { ModuleIcon } from "../module-icon";
+import { KhqrCard } from "./khqr-card";
 import { TelegramChat, type ChatMessage } from "../telegram-chat";
 import { cn } from "../ui";
 
@@ -13,20 +14,22 @@ const TOKEN = "7351290846:AAHk3-zQx9mVb2LwR8pTqY";
 const FEATURES = [
   { id: "welcome", icon: "Hand", on: 3 },
   { id: "inline_menu", icon: "LayoutGrid", on: 4 },
-  { id: "auto_reply", icon: "MessageSquareReply", on: 5 },
+  { id: "shop", icon: "ShoppingBag", on: 5 },
 ];
 
-// The story, one phase at a time: paste the token → switch features on → the bot answers in Telegram.
-const PHASE_MS = [1700, 700, 900, 650, 650, 900, 900, 1300, 900, 1500, 1000, 2800];
+// The story, one phase at a time: paste the token → switch features on → a customer orders a coffee in Telegram,
+// pays with KHQR, and the bot confirms.
+const PHASE_MS = [1700, 700, 900, 650, 650, 900, 900, 1300, 900, 1400, 900, 2400, 2800];
+const PRESS: Record<number, (c: Dict["hero"]["chat"]) => string> = { 8: (c) => c.welcomeButtons[0], 10: (c) => c.productButtons[0] };
 const LAST = PHASE_MS.length - 1;
 
 function chatFor(phase: number, c: Dict["hero"]["chat"]): ChatMessage[] {
   const m: ChatMessage[] = [];
   if (phase >= 6) m.push({ id: "u1", from: "user", text: "/start" });
   if (phase >= 7 && phase < 9) m.push({ id: "b1", from: "bot", text: c.welcome, buttons: [c.welcomeButtons] });
-  if (phase >= 9) m.push({ id: "b2", from: "bot", text: c.products, buttons: [c.productButtons, [c.back]] });
-  if (phase >= 10) m.push({ id: "u2", from: "user", text: c.question });
-  if (phase >= 11) m.push({ id: "b3", from: "bot", text: c.answer });
+  if (phase >= 9 && phase < 11) m.push({ id: "b2", from: "bot", text: c.products, buttons: [...c.productButtons.map((b) => [b]), [c.back]] });
+  if (phase >= 11) m.push({ id: "b3", from: "bot", text: c.order, extra: <KhqrCard amount={c.amount} shop={c.botName} /> });
+  if (phase >= 12) m.push({ id: "b4", from: "bot", text: c.paid });
   return m;
 }
 
@@ -119,8 +122,8 @@ export function HeroFlow() {
                 className="overflow-hidden"
               >
                 <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                  <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-[10px] font-bold text-white">B</span>
-                  <span className="font-medium text-slate-800">@BrewCoBot</span>
+                  <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-[10px] font-bold text-white">A</span>
+                  <span className="font-medium text-slate-800">@AngkorCoffeeBot</span>
                   <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{H.connected}</span>
                 </div>
                 <div className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.features}</div>
@@ -172,10 +175,10 @@ export function HeroFlow() {
         <div className="relative">
           <div className="absolute -inset-6 -z-10 rounded-[3rem] bg-gradient-to-br from-brand-300/40 via-sky-200/30 to-indigo-300/40 blur-2xl" />
           <TelegramChat
-            botName="Brew & Co."
-            username="BrewCoBot"
+            botName={H.chat.botName}
+            username="AngkorCoffeeBot"
             messages={chatFor(phase, H.chat)}
-            pressed={phase === 8 ? H.chat.welcomeButtons[0] : undefined}
+            pressed={PRESS[phase]?.(H.chat)}
             className="mx-auto h-[400px] w-full max-w-[290px] sm:animate-float"
           />
         </div>
