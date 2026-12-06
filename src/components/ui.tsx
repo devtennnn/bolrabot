@@ -111,25 +111,26 @@ export function Stat({ label, value, hint, icon }: { label: string; value: React
   );
 }
 
-const LOGO_SHAPE = "M11 44C11 36.35 13.7 31.25 17 27C20.3 31.25 23 36.35 23 44Z M41 44C41 36.35 43.7 31.25 47 27C50.3 31.25 53 36.35 53 44Z M23.5 44C23.5 31.4 27.32 23 32 16C36.67 23 40.5 31.4 40.5 44Z M10 44h44a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z";
-
-/** The KHGRAM mark: Angkor's three towers on a blue tile, with a small Telegram badge (same artwork as app/icon.svg). */
+/** The KHGRAM mark: a friendly bot face (same artwork as app/icon.svg). */
 export function LogoMark({ className }: { className?: string }) {
   const id = useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 64 64" className={cn("size-8 shrink-0", className)} aria-hidden>
       <defs>
-        <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0ea5e9" />
-          <stop offset="1" stopColor="#1d4ed8" />
+        <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#818cf8" />
+          <stop offset="1" stopColor="#7c3aed" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="16" fill={`url(#${id}g)`} />
-      <path d={LOGO_SHAPE} fill="#fff" />
-      <circle cx="50" cy="14" r="10" fill="#fff" />
-      <circle cx="50" cy="14" r="8.2" fill="#29a9eb" />
-      <path d="M44.6 13.9 55 9.8 53 18.9 49.4 16.2Z" fill="#fff" />
-      <path d="M49.4 16.2 47.8 18 47.6 15.2Z" fill="#c8e6f7" />
+      <g transform="translate(0 4)">
+        <rect x="30" y="3" width="4" height="9" rx="2" fill="#7c3aed" />
+        <circle cx="32" cy="4" r="4" fill="#facc15" />
+        <rect x="6" y="12" width="52" height="44" rx="18" fill={`url(#${id}g)`} />
+        <rect x="14" y="22" width="36" height="22" rx="11" fill="#fff" />
+        <circle cx="25" cy="33" r="4.5" fill="#1e1b4b" />
+        <circle cx="39" cy="33" r="4.5" fill="#1e1b4b" />
+        <path d="M27 49h10" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+      </g>
     </svg>
   );
 }
@@ -137,7 +138,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 font-bold tracking-tight text-slate-900", className)}>
-      <LogoMark className="drop-shadow-md drop-shadow-sky-500/30" />
+      <LogoMark className="drop-shadow-md drop-shadow-violet-500/30" />
       KHGRAM
     </span>
   );
