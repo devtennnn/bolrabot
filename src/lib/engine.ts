@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { botChats, botModules, bots, users, type Bot } from "@/db/schema";
 import { HANDLERS, ownerReply } from "@/modules/handlers";
+import { ensureMenu } from "./commands";
 import { getManifest } from "@/modules/manifests";
 import type { Config } from "@/modules/types";
 import { logActivity } from "./activity";
@@ -94,6 +95,9 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
     .map((r) => ({ row: r, manifest: getManifest(r.moduleId) }))
     .filter((x) => x.manifest)
     .sort((a, b) => a.manifest!.priority - b.manifest!.priority);
+
+  // Bots connected before a feature changed its commands get their Telegram menu and description updated here.
+  await ensureMenu(bot, rows);
 
   const notifyBot = { id: bot.id, notifyChatId: bot.notifyChatId };
   // Live Chat: the owner's reply to a forwarded message goes back to that customer before any feature sees it.

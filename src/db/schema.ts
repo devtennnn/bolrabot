@@ -44,6 +44,8 @@ export const bots = pgTable(
     lastUpdateAt: ts("last_update_at"),
     /** The owner's private chat with this bot, linked from the dashboard; receives notifications such as new leads. */
     notifyChatId: bigint("notify_chat_id", { mode: "number" }),
+    /** Fingerprint of the commands and descriptions last sent to Telegram, so they are only sent again when they change. */
+    menuHash: text("menu_hash"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("bots_tg_bot_id").on(t.tgBotId), index("bots_user").on(t.userId)],

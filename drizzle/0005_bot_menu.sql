@@ -1,0 +1,1 @@
+ALTER TABLE "bots" ADD COLUMN "menu_hash" text;

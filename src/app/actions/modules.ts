@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { botChats, botModules, bots } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
-import { syncCommands } from "@/lib/commands";
+import { ensureMenu } from "@/lib/commands";
 import { hasActivePlan, requireUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { tg, TelegramError } from "@/lib/telegram";
@@ -30,7 +30,7 @@ export async function installModule(botId: string, moduleId: string) {
   const m = getManifest(moduleId, locale); // example texts in the user's language
   if (!m) throw new Error("Unknown feature");
   await db.insert(botModules).values({ botId, moduleId, config: m.defaults }).onConflictDoNothing();
-  await syncCommands(bot, locale);
+  await ensureMenu(bot);
   await logActivity({ actor: "user", action: "module.install", userId: user.id, botId, details: { module: moduleId } });
   refresh(botId);
 }
@@ -39,7 +39,7 @@ export async function uninstallModule(botId: string, moduleId: string) {
   const user = await requireUser();
   const bot = await ownBot(user.id, botId);
   await db.delete(botModules).where(and(eq(botModules.botId, botId), eq(botModules.moduleId, moduleId)));
-  await syncCommands(bot, (await getT()).locale);
+  await ensureMenu(bot);
   await logActivity({ actor: "user", action: "module.uninstall", userId: user.id, botId, details: { module: moduleId } });
   refresh(botId);
 }
@@ -51,7 +51,7 @@ export async function setModuleEnabled(botId: string, moduleId: string, enabled:
     .update(botModules)
     .set({ enabled, updatedAt: new Date() })
     .where(and(eq(botModules.botId, botId), eq(botModules.moduleId, moduleId)));
-  await syncCommands(await ownBot(user.id, botId), (await getT()).locale);
+  await ensureMenu(await ownBot(user.id, botId));
   await logActivity({ actor: "user", action: enabled ? "module.enable" : "module.disable", userId: user.id, botId, details: { module: moduleId } });
   refresh(botId);
 }
@@ -75,7 +75,7 @@ export async function saveModuleConfig(botId: string, moduleId: string, json: st
     .where(and(eq(botModules.botId, botId), eq(botModules.moduleId, moduleId)))
     .returning({ id: botModules.id });
   if (!up.length) return { ok: false, error: t.form.errors.installFirst };
-  await syncCommands(await ownBot(user.id, botId), (await getT()).locale);
+  await ensureMenu(await ownBot(user.id, botId));
   await logActivity({ actor: "user", action: "module.configure", userId: user.id, botId, details: { module: moduleId } });
   refresh(botId);
   return { ok: true };

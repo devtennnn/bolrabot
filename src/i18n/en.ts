@@ -358,6 +358,13 @@ const en = {
   },
 
   botCommands: {
+    welcome: "👋 Welcome to {name}!",
+    tapStart: "Tap START below to begin.",
+    canDo: "What you can do here:",
+    chat: "💬 Or just send us a message: we reply right here.",
+    shortShop: "🛍 Shop and order",
+    shortOrder: "📝 Order",
+    shortChat: "💬 Chat with us",
     start: "Start",
     shop: "🛍 See our products and order",
     order: "📝 Order / leave your details",
