@@ -1,5 +1,5 @@
 "use client";
-import { Activity, ArrowLeft, Bot, CreditCard, LayoutDashboard, Users } from "lucide-react";
+import { Activity, ArrowLeft, Bot, CreditCard, LayoutDashboard, LifeBuoy, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/i18n/client";
@@ -11,10 +11,11 @@ const NAV = [
   { href: "/admin/users", key: "users", icon: Users },
   { href: "/admin/bots", key: "bots", icon: Bot },
   { href: "/admin/payments", key: "payments", icon: CreditCard },
+  { href: "/admin/support", key: "support", icon: LifeBuoy },
   { href: "/admin/activity", key: "activity", icon: Activity },
 ] as const;
 
-export function AdminNav() {
+export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
   const path = usePathname();
   const t = useT().admin;
   return (
@@ -30,6 +31,7 @@ export function AdminNav() {
             return (
               <Link key={n.href} href={n.href} className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm", on ? "bg-white/10 text-white" : "hover:bg-white/5 hover:text-white")}>
                 <n.icon className="size-4" /> {t.nav[n.key]}
+                {n.key === "support" && supportUnread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-semibold text-white">{supportUnread}</span>}
               </Link>
             );
           })}
@@ -43,7 +45,7 @@ export function AdminNav() {
       </div>
       {/* phone: the same sections as a bottom tab bar */}
       <nav aria-label="Admin" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-5 px-2 py-1.5">
+        <div className="mx-auto grid max-w-lg grid-cols-6 px-1 py-1.5">
           {NAV.map((n) => {
             const on = "exact" in n ? path === n.href : path.startsWith(n.href);
             return (
@@ -53,8 +55,9 @@ export function AdminNav() {
                 aria-current={on ? "page" : undefined}
                 className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium active:bg-white/5", on ? "text-white" : "text-slate-400")}
               >
-                <span className={cn("grid h-7 w-12 place-items-center rounded-full", on && "bg-violet-500/25 text-violet-200")}>
+                <span className={cn("relative grid h-7 w-11 place-items-center rounded-full", on && "bg-violet-500/25 text-violet-200")}>
                   <n.icon className="size-5" />
+                  {n.key === "support" && supportUnread > 0 && <span className="absolute -top-1 right-0.5 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">{supportUnread}</span>}
                 </span>
                 <span className="max-w-full truncate px-0.5">{t.nav[n.key]}</span>
               </Link>

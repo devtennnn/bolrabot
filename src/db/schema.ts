@@ -282,3 +282,30 @@ export const loginRequests = pgTable("login_requests", {
   expiresAt: ts("expires_at").notNull(),
 });
 export type LoginRequest = typeof loginRequests.$inferSelect;
+
+/**
+ * Messages between a KHGRAM customer and KHGRAM support (the platform's own help desk, not a bot's live chat).
+ * Customers write from the Help page or to the sign-in bot; admins answer by replying in Telegram or on /admin/support.
+ */
+export const helpMessages = pgTable(
+  "help_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** in: from the customer; out: support's answer. */
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    text: text("text").notNull().default(""),
+    /** photo, document, video… when the message carried a file (Telegram only; the file stays in Telegram). */
+    media: text("media"),
+    via: text("via", { enum: ["web", "telegram"] }).notNull(),
+    /** The admin who answered. */
+    adminId: uuid("admin_id").references(() => users.id, { onDelete: "set null" }),
+    /** The copies sent to admins' Telegram, so a reply to any of them finds the customer. */
+    relays: jsonb("relays").$type<{ chat: number; msg: number }[]>().notNull().default([]),
+    /** in: an admin has seen it; out: the customer has seen it on the website. */
+    readAt: ts("read_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("help_messages_user").on(t.userId, t.createdAt)],
+);
+export type HelpMessage = typeof helpMessages.$inferSelect;
