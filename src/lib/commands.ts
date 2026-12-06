@@ -1,26 +1,39 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { botModules, type Bot } from "@/db/schema";
-import { dicts, type Locale } from "@/i18n";
+import { botModules, bots, type Bot } from "@/db/schema";
+import { dicts, f, type Locale } from "@/i18n";
 import { normCommand } from "@/modules/handlers";
+import type { Config } from "@/modules/types";
 import { decrypt } from "./crypto";
 import { tg } from "./telegram";
 
 type Command = { command: string; description: string };
+type Row = { moduleId: string; config: Config };
+export type BotMenu = { commands: Command[]; description: string; shortDescription: string };
+
+const KHMER = /[ក-៿]/;
+
+/** The language customers see: the shop's chosen language, else Khmer when the owner wrote their texts in Khmer. */
+function menuLocale(rows: Row[]): Locale {
+  const shop = rows.find((r) => r.moduleId === "shop")?.config;
+  if (shop?.lang === "en" || shop?.lang === "km") return shop.lang;
+  return rows.some((r) => KHMER.test(JSON.stringify(r.config))) ? "km" : "en";
+}
 
 /**
- * The commands of the bot's enabled features, as Telegram lists them under the "Menu" button next to the
- * message box, so customers find /shop or /order without having to know them.
+ * What Telegram shows before and around the chat: the command list under the "Menu" button next to the message
+ * box, the "What can this bot do?" text in an empty chat, and the short text on the bot's profile. Built from the
+ * enabled features, so a new customer immediately sees what to tap.
  */
-export async function botCommands(botId: string, locale: Locale): Promise<Command[]> {
-  const C = dicts[locale].botCommands;
-  const rows = await db.select().from(botModules).where(and(eq(botModules.botId, botId), eq(botModules.enabled, true)));
-  const out: Command[] = [{ command: "start", description: C.start }];
+export function buildMenu(botName: string, rows: Row[]): BotMenu {
+  const C = dicts[menuLocale(rows)].botCommands;
+  const commands: Command[] = [{ command: "start", description: C.start }];
   const add = (cmd: unknown, description: string) => {
     const command = normCommand(cmd);
     const desc = description.replace(/\s+/g, " ").trim().slice(0, 100);
-    if (command && desc && !out.some((c) => c.command === command)) out.push({ command, description: desc });
+    if (command && desc && !commands.some((c) => c.command === command)) commands.push({ command, description: desc });
   };
   const by = (id: string) => rows.find((r) => r.moduleId === id)?.config;
   const shop = by("shop");
@@ -29,16 +42,40 @@ export async function botCommands(botId: string, locale: Locale): Promise<Comman
   if (lead) add(lead.command || "order", C.order);
   for (const menu of (by("inline_menu")?.menus as { command?: string; text?: string }[] | undefined) ?? [])
     add(menu.command, String(menu.text ?? "").split("\n")[0].trim() || C.menu);
-  return out.slice(0, 20);
+  const list = commands.slice(0, 20);
+
+  const lines = list.filter((c) => c.command !== "start").map((c) => `/${c.command} — ${c.description}`);
+  if (by("live_chat")) lines.push(C.chat);
+  const description = [f(C.welcome, { name: botName }), C.tapStart, lines.length ? `${C.canDo}\n${lines.join("\n")}` : ""]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, 512);
+  const short = [shop && C.shortShop, lead && C.shortOrder, by("live_chat") && C.shortChat].filter(Boolean).join(" · ");
+  return { commands: list, description, shortDescription: (short || f(C.welcome, { name: botName })).slice(0, 120) };
 }
 
-/** Updates the bot's Telegram "Menu" button. Never throws: a failure only leaves the old list in place. */
-export async function syncCommands(bot: Pick<Bot, "id" | "tokenEnc">, locale: Locale) {
+const hashOf = (m: BotMenu) => createHash("sha256").update(JSON.stringify(m)).digest("base64url").slice(0, 22);
+
+/**
+ * Sends the menu and descriptions to Telegram when they differ from what was last sent (or always, with force).
+ * Never throws: a failure only leaves the previous texts in place, and the next update tries again.
+ */
+export async function ensureMenu(bot: Pick<Bot, "id" | "name" | "tokenEnc" | "menuHash">, rows?: Row[], force = false) {
   try {
+    rows ??= await db
+      .select({ moduleId: botModules.moduleId, config: botModules.config })
+      .from(botModules)
+      .where(and(eq(botModules.botId, bot.id), eq(botModules.enabled, true)));
+    const menu = buildMenu(bot.name, rows);
+    const hash = hashOf(menu);
+    if (!force && bot.menuHash === hash) return;
     const token = decrypt(bot.tokenEnc);
-    await tg(token, "setMyCommands", { commands: await botCommands(bot.id, locale) });
+    await tg(token, "setMyCommands", { commands: menu.commands });
     await tg(token, "setChatMenuButton", { menu_button: { type: "commands" } });
+    await tg(token, "setMyDescription", { description: menu.description });
+    await tg(token, "setMyShortDescription", { short_description: menu.shortDescription });
+    await db.update(bots).set({ menuHash: hash }).where(eq(bots.id, bot.id));
   } catch (e) {
-    console.error("syncCommands", bot.id, (e as Error).message);
+    console.error("ensureMenu", bot.id, (e as Error).message);
   }
 }
