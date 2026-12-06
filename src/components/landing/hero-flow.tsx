@@ -1,5 +1,5 @@
 "use client";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Check, KeyRound, Sparkles, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "@/i18n/client";
@@ -99,7 +99,7 @@ export function HeroFlow() {
 
       <div className="relative grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_1.05fr]">
         {/* builder card */}
-        <motion.div layout className="relative z-10 rounded-3xl bg-white/90 p-4 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur">
+        <div className="relative z-10 rounded-3xl bg-white/90 p-4 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur">
           <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.tokenLabel}</div>
           <div
             className={cn(
@@ -113,63 +113,51 @@ export function HeroFlow() {
             {connected && <Check className="ml-auto size-4 shrink-0 text-emerald-600" />}
           </div>
 
-          <AnimatePresence>
-            {connected && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                  <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-[10px] font-bold text-white">A</span>
-                  <span className="font-medium text-slate-800">@AngkorCoffeeBot</span>
-                  <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{H.connected}</span>
-                </div>
-                <div className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.features}</div>
-                <div className="space-y-2">
-                  {FEATURES.map((f, fi) => {
-                    const on = phase >= f.on;
-                    return (
-                      <motion.div
-                        key={f.id}
-                        animate={{ borderColor: on ? "rgb(182 225 250)" : "rgb(226 232 240)" }}
-                        className="flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2"
-                      >
-                        <ModuleIcon id={f.id} icon={f.icon} size="sm" />
-                        <span className="flex-1 text-xs font-medium text-slate-700">{H.featureNames[fi]}</span>
-                        <span className={cn("relative h-5 w-9 rounded-full transition-colors duration-300", on ? "bg-brand-500" : "bg-slate-200")}>
-                          <motion.span
-                            className="absolute top-0.5 size-4 rounded-full bg-white shadow"
-                            animate={{ left: on ? 18 : 2 }}
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          />
-                        </span>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Always laid out, only faded in: the card keeps one height so the page below never jumps. */}
+          <motion.div initial={false} animate={{ opacity: connected ? 1 : 0, y: connected ? 0 : 6 }} transition={{ duration: 0.35 }} aria-hidden={!connected}>
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+              <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-[10px] font-bold text-white">A</span>
+              <span className="font-medium text-slate-800">@AngkorCoffeeBot</span>
+              <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{H.connected}</span>
+            </div>
+            <div className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{H.features}</div>
+            <div className="space-y-2">
+              {FEATURES.map((f, fi) => {
+                const on = phase >= f.on;
+                return (
+                  <motion.div
+                    key={f.id}
+                    animate={{ borderColor: on ? "rgb(182 225 250)" : "rgb(226 232 240)" }}
+                    className="flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2"
+                  >
+                    <ModuleIcon id={f.id} icon={f.icon} size="sm" />
+                    <span className="flex-1 text-xs font-medium text-slate-700">{H.featureNames[fi]}</span>
+                    <span className={cn("relative h-5 w-9 rounded-full transition-colors duration-300", on ? "bg-brand-500" : "bg-slate-200")}>
+                      <motion.span
+                        className="absolute top-0.5 size-4 rounded-full bg-white shadow"
+                        animate={{ left: on ? 18 : 2 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                      />
+                    </span>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </motion.div>
 
-          <AnimatePresence>
-            {phase >= 6 && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-2 text-xs font-semibold text-white shadow-lg shadow-emerald-500/25"
-              >
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
-                  <span className="relative inline-flex size-2 rounded-full bg-white" />
-                </span>
-                {H.live}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+          <motion.div
+            initial={false}
+            animate={{ opacity: phase >= 6 ? 1 : 0, y: phase >= 6 ? 0 : 6 }}
+            aria-hidden={phase < 6}
+            className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-2 text-xs font-semibold text-white shadow-lg shadow-emerald-500/25"
+          >
+            <span className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
+              <span className="relative inline-flex size-2 rounded-full bg-white" />
+            </span>
+            {H.live}
+          </motion.div>
+        </div>
 
         {/* phone */}
         <div className="relative">
