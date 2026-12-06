@@ -111,7 +111,7 @@ export function Stat({ label, value, hint, icon }: { label: string; value: React
   );
 }
 
-/** The KHGRAM mark: a friendly bot face (same artwork as app/icon.svg). */
+/** The KHGRAM mark: a friendly bot wearing a crown of Angkor's three towers (same artwork as app/icon.svg). */
 export function LogoMark({ className }: { className?: string }) {
   const id = useId().replace(/:/g, "");
   return (
@@ -119,17 +119,21 @@ export function LogoMark({ className }: { className?: string }) {
       <defs>
         <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#818cf8" />
-          <stop offset="1" stopColor="#7c3aed" />
+          <stop offset="1" stopColor="#0ea5e9" />
         </linearGradient>
       </defs>
-      <g transform="translate(0 4)">
-        <rect x="30" y="3" width="4" height="9" rx="2" fill="#7c3aed" />
-        <circle cx="32" cy="4" r="4" fill="#facc15" />
-        <rect x="6" y="12" width="52" height="44" rx="18" fill={`url(#${id}g)`} />
-        <rect x="14" y="22" width="36" height="22" rx="11" fill="#fff" />
-        <circle cx="25" cy="33" r="4.5" fill="#1e1b4b" />
-        <circle cx="39" cy="33" r="4.5" fill="#1e1b4b" />
-        <path d="M27 49h10" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+      <g transform="translate(0 3)">
+        <path d="M32 0c-2.4 2.8-3.3 5.6-3.3 9h6.6C35.3 5.6 34.4 2.8 32 0z" fill="#facc15" />
+        <path d="M23 4c-1.9 2.2-2.6 4.4-2.6 7h5.2c0-2.6-.7-4.8-2.6-7zM41 4c-1.9 2.2-2.6 4.4-2.6 7h5.2c0-2.6-.7-4.8-2.6-7z" fill="#fbbf24" />
+        <rect x="18" y="10" width="28" height="3.5" rx="1.75" fill="#facc15" />
+        <rect x="6" y="13" width="52" height="45" rx="18" fill={`url(#${id}g)`} />
+        <rect x="14" y="22" width="36" height="21" rx="10.5" fill="#fff" />
+        <circle cx="25" cy="32.5" r="4.5" fill="#1e1b4b" />
+        <circle cx="39" cy="32.5" r="4.5" fill="#1e1b4b" />
+        <circle cx="26.6" cy="31" r="1.5" fill="#fff" />
+        <circle cx="40.6" cy="31" r="1.5" fill="#fff" />
+        <path d="M24 49q8 6 16 0" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" />
+        <path d="M9 45h3v3H9zM12 48h3v3h-3zM49 48h3v3h-3zM52 45h3v3h-3z" fill="#f472b6" opacity=".95" />
       </g>
     </svg>
   );
@@ -138,7 +142,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 font-bold tracking-tight text-slate-900", className)}>
-      <LogoMark className="drop-shadow-md drop-shadow-violet-500/30" />
+      <LogoMark className="drop-shadow-md drop-shadow-sky-500/30" />
       KHGRAM
     </span>
   );
