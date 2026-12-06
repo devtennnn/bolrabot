@@ -164,6 +164,10 @@ export const payments = pgTable(
     checkoutUrl: text("checkout_url"),
     expiresAt: ts("expires_at").notNull(),
     paidAt: ts("paid_at"),
+    /** When the plan runs until after this payment was applied: the end of the period it bought. */
+    validUntil: ts("valid_until"),
+    /** The site language at checkout, for the Telegram receipt. */
+    locale: text("locale").notNull().default("km"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("payments_user").on(t.userId, t.createdAt)],
