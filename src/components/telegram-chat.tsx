@@ -1,11 +1,13 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, MoreVertical } from "lucide-react";
+import type { ReactNode } from "react";
 import type { PreviewMessage } from "@/modules/types";
 import { useT } from "@/i18n/client";
 import { cn } from "./ui";
 
-export type ChatMessage = PreviewMessage & { id: string };
+/** extra: shown under the text inside the bubble, such as a KHQR card in the landing animation. */
+export type ChatMessage = PreviewMessage & { id: string; extra?: ReactNode };
 
 /** A Telegram-style chat window. Used by the landing animation and the live preview next to every settings form. */
 export function TelegramChat({
@@ -58,6 +60,7 @@ export function TelegramChat({
                 )}
               >
                 {m.text || <span className="text-slate-400">{t.common.emptyMessage}</span>}
+                {m.extra && <div className="mt-2">{m.extra}</div>}
               </div>
               {m.buttons && m.buttons.length > 0 && (
                 <div className="flex flex-col gap-1">
