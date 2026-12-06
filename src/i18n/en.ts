@@ -3,7 +3,7 @@
 
 const en = {
   meta: {
-    title: "BolraBot — Build Telegram bots without code",
+    title: "KHGRAM — Build Telegram bots without code",
     description: "Paste your bot token, pick features, and your Telegram bot is live in minutes. No code needed.",
     dashboard: "Dashboard",
     signIn: "Sign in",
@@ -75,7 +75,7 @@ const en = {
     faqTitle: "Questions",
     faq: [
       { q: "Do I need to know how to code?", a: "No. Everything is done with forms and switches in the dashboard, and you see a live preview of what your bot will send." },
-      { q: "Where do I get a bot token?", a: "Open @BotFather in Telegram, send /newbot, choose a name, and it replies with your token. Paste that token into BolraBot." },
+      { q: "Where do I get a bot token?", a: "Open @BotFather in Telegram, send /newbot, choose a name, and it replies with your token. Paste that token into KHGRAM." },
       { q: "Is my token safe?", a: "Your token is encrypted before it is saved, and every message Telegram sends us is checked with a secret only your bot knows." },
       { q: "What happens when my subscription ends?", a: "Your settings are kept, but your bot stops replying until you renew. Renew any time and it continues where it left off." },
       { q: "How do I pay?", a: "Scan a KHQR code with any Cambodian bank app (ABA, ACLEDA, Wing and others). Your plan is extended the moment the payment is confirmed." },
@@ -139,7 +139,7 @@ const en = {
     waiting: "Waiting for your confirmation…",
     expired: "The request expired. Please try again.",
     denied: "It was declined in Telegram.",
-    taken: "This Telegram account is already linked to another BolraBot account.",
+    taken: "This Telegram account is already linked to another KHGRAM account.",
     unavailable: "Telegram sign-in is not available right now.",
     retry: "Try again",
     cancel: "Cancel",
@@ -480,7 +480,7 @@ const en = {
     noPayments: "No payments yet.",
     statuses: { pending: "pending", paid: "paid", expired: "expired", failed: "failed" } as Record<string, string>,
     back: "Billing",
-    planLine: "BolraBot · Pro plan ({n} days)",
+    planLine: "KHGRAM · Pro plan ({n} days)",
     qrUnavailable: "QR code unavailable.",
     scan: "Scan with ABA, ACLEDA, Wing or any KHQR bank app",
     openPage: "Open payment page",
@@ -717,7 +717,7 @@ const en = {
       tagline: "Send one message to all your subscribers.",
       description: "Send announcements, promotions and news to every person who has started your bot.",
       footer: "Footer added to every broadcast (optional)",
-      footerPlaceholder: "— Team Bolra",
+      footerPlaceholder: "— Team KHGRAM",
       sample: "🎉 Big news! Our new menu is live.",
       note: "Sent to all subscribers",
     },

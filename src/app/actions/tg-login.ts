@@ -137,9 +137,9 @@ export async function saveLoginBot(_: BotFormState, form: FormData): Promise<Bot
     await tg(token, "setWebhook", { url: loginWebhookUrl(), secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
     await tg(token, "setMyCommands", { commands: [] }).catch(() => {});
     await tg(token, "setMyDescription", {
-      description: "🔐 BolraBot — ចូលគណនីដោយ Telegram។ ចុច «ចូលជាមួយ Telegram» នៅលើវេបសាយ រួចបញ្ជាក់នៅទីនេះ។\n\n🔐 BolraBot sign-in. Press “Sign in with Telegram” on the website, then confirm here.",
+      description: "🔐 KHGRAM — ចូលគណនីដោយ Telegram។ ចុច «ចូលជាមួយ Telegram» នៅលើវេបសាយ រួចបញ្ជាក់នៅទីនេះ។\n\n🔐 KHGRAM sign-in. Press “Sign in with Telegram” on the website, then confirm here.",
     }).catch(() => {});
-    await tg(token, "setMyShortDescription", { short_description: "🔐 BolraBot sign-in · ចូល BolraBot" }).catch(() => {});
+    await tg(token, "setMyShortDescription", { short_description: "🔐 KHGRAM sign-in · ចូល KHGRAM" }).catch(() => {});
     await setLoginBot({ id: me.id, username: me.username, tokenEnc: encrypt(token), secret });
     await logActivity({ actor: "admin", action: "admin.login_bot", userId: admin.id, details: { username: me.username } });
   } catch (e) {

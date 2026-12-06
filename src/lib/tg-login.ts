@@ -55,26 +55,26 @@ export function deviceLabel(ua: string): string {
 
 export const LOGIN_TEXT = {
   km: {
-    ask: "🔐 ចូល BolraBot\n\nមាននរណាម្នាក់កំពុងចូលគណនី BolraBot របស់អ្នកដោយប្រើ Telegram នេះ។\nឧបករណ៍៖ {device}\n\nចុច «✅ បញ្ជាក់» តែពេលដែលអ្នកទើបតែចុច «ចូលជាមួយ Telegram» នៅលើវេបសាយដោយខ្លួនឯងប៉ុណ្ណោះ។ បើមាននរណាផ្ញើតំណនេះមកអ្នក សូមចុច «❌ មិនមែនខ្ញុំ»។",
-    askLink: "🔗 ភ្ជាប់ Telegram ទៅគណនី BolraBot\n\nឧបករណ៍៖ {device}\n\nបន្ទាប់ពីភ្ជាប់ អ្នកអាចចូលវេបសាយដោយចុច «ចូលជាមួយ Telegram»។ ចុច «✅ បញ្ជាក់» តែពេលដែលអ្នកទើបតែស្នើដោយខ្លួនឯង។",
+    ask: "🔐 ចូល KHGRAM\n\nមាននរណាម្នាក់កំពុងចូលគណនី KHGRAM របស់អ្នកដោយប្រើ Telegram នេះ។\nឧបករណ៍៖ {device}\n\nចុច «✅ បញ្ជាក់» តែពេលដែលអ្នកទើបតែចុច «ចូលជាមួយ Telegram» នៅលើវេបសាយដោយខ្លួនឯងប៉ុណ្ណោះ។ បើមាននរណាផ្ញើតំណនេះមកអ្នក សូមចុច «❌ មិនមែនខ្ញុំ»។",
+    askLink: "🔗 ភ្ជាប់ Telegram ទៅគណនី KHGRAM\n\nឧបករណ៍៖ {device}\n\nបន្ទាប់ពីភ្ជាប់ អ្នកអាចចូលវេបសាយដោយចុច «ចូលជាមួយ Telegram»។ ចុច «✅ បញ្ជាក់» តែពេលដែលអ្នកទើបតែស្នើដោយខ្លួនឯង។",
     yes: "✅ បញ្ជាក់",
     no: "❌ មិនមែនខ្ញុំ",
     approved: "✅ បានបញ្ជាក់! សូមត្រឡប់ទៅ browser វិញ វានឹងចូលដោយស្វ័យប្រវត្តិ។",
     denied: "❌ បានបដិសេធ។ គ្មាននរណាបានចូលទេ។",
     expired: "⌛ តំណចូលនេះហួសពេល ឬបានប្រើរួចហើយ។ សូមត្រឡប់ទៅវេបសាយ ហើយចុច «ចូលជាមួយ Telegram» ម្តងទៀត។",
     other: "⚠️ តំណចូលនេះត្រូវបានបើកដោយគណនី Telegram ផ្សេង។",
-    hello: "👋 នេះជា bot សម្រាប់ចូល BolraBot។\n\nបើកវេបសាយ {url} ហើយចុច «ចូលជាមួយ Telegram»។",
+    hello: "👋 នេះជា bot សម្រាប់ចូល KHGRAM។\n\nបើកវេបសាយ {url} ហើយចុច «ចូលជាមួយ Telegram»។",
   },
   en: {
-    ask: "🔐 Sign in to BolraBot\n\nSomeone is signing in to BolraBot with this Telegram account.\nDevice: {device}\n\nOnly press “✅ Confirm” if you just pressed “Sign in with Telegram” on the website yourself. If someone sent you this link, press “❌ Not me”.",
-    askLink: "🔗 Link Telegram to your BolraBot account\n\nDevice: {device}\n\nAfter linking, you can sign in to the website with “Sign in with Telegram”. Only press “✅ Confirm” if you just asked for this yourself.",
+    ask: "🔐 Sign in to KHGRAM\n\nSomeone is signing in to KHGRAM with this Telegram account.\nDevice: {device}\n\nOnly press “✅ Confirm” if you just pressed “Sign in with Telegram” on the website yourself. If someone sent you this link, press “❌ Not me”.",
+    askLink: "🔗 Link Telegram to your KHGRAM account\n\nDevice: {device}\n\nAfter linking, you can sign in to the website with “Sign in with Telegram”. Only press “✅ Confirm” if you just asked for this yourself.",
     yes: "✅ Confirm",
     no: "❌ Not me",
     approved: "✅ Confirmed! Go back to your browser — it signs you in by itself.",
     denied: "❌ Declined. Nobody was signed in.",
     expired: "⌛ This sign-in link has expired or was already used. Go back to the website and press “Sign in with Telegram” again.",
     other: "⚠️ This sign-in link was opened by a different Telegram account.",
-    hello: "👋 This bot signs you in to BolraBot.\n\nOpen {url} and press “Sign in with Telegram”.",
+    hello: "👋 This bot signs you in to KHGRAM.\n\nOpen {url} and press “Sign in with Telegram”.",
   },
 } as const;
 
