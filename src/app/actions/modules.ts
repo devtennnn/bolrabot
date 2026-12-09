@@ -1,8 +1,9 @@
 "use server";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { botChats, botModules, bots } from "@/db/schema";
+import { botChats, botModules, bots, products } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { ensureMenu } from "@/lib/commands";
 import { hasActivePlan, requireUser } from "@/lib/auth";
@@ -11,6 +12,8 @@ import { tg, TelegramError } from "@/lib/telegram";
 import { allowsModule, planOf } from "@/lib/plans";
 import { getManifest } from "@/modules/manifests";
 import { sanitizeConfig } from "@/modules/types";
+import { MAX_PRODUCTS } from "@/modules/shop";
+import { getTemplate } from "@/templates";
 import { getT } from "@/i18n/server";
 
 async function ownBot(userId: string, botId: string) {
@@ -131,4 +134,42 @@ export async function disconnectNotify(botId: string) {
   await db.update(bots).set({ notifyChatId: null }).where(eq(bots.id, botId));
   await logActivity({ actor: "user", action: "bot.notify_disconnected", userId: user.id, botId });
   refresh(botId);
+}
+
+/**
+ * Sets a bot up from a ready-made template: its features get the template's settings (replacing what those features
+ * had), and the shop gets sample products if it has none yet. Features the plan does not include are saved too, so
+ * they start working after an upgrade.
+ */
+export async function applyTemplate(botId: string, templateId: string) {
+  const user = await requireUser();
+  const bot = await ownBot(user.id, botId);
+  const { locale } = await getT();
+  const tpl = getTemplate(templateId, locale);
+  if (!tpl) throw new Error("Unknown template");
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    for (const { id, config } of tpl.modules) {
+      const m = getManifest(id, locale);
+      if (!m) continue;
+      const merged = sanitizeConfig(m.fields, { ...m.defaults, ...config });
+      await tx
+        .insert(botModules)
+        .values({ botId, moduleId: id, config: merged })
+        .onConflictDoUpdate({ target: [botModules.botId, botModules.moduleId], set: { config: merged, enabled: true, updatedAt: now } });
+    }
+    if (tpl.products.length) {
+      const [{ n }] = await tx.select({ n: count() }).from(products).where(eq(products.botId, botId));
+      if (n === 0)
+        await tx.insert(products).values(
+          // Increasing times keep the template's order in the shop, which lists oldest first.
+          tpl.products.slice(0, MAX_PRODUCTS).map((p, i) => ({ botId, name: p.name, description: p.description, price: String(p.price), createdAt: new Date(now.getTime() + i) })),
+        );
+    }
+  });
+  await ensureMenu(bot);
+  await logActivity({ actor: "user", action: "template.apply", userId: user.id, botId, details: { template: tpl.id } });
+  refresh(botId);
+  revalidatePath(`/dashboard/bots/${botId}/modules/shop`);
+  redirect(`/dashboard/bots/${botId}?template=${tpl.id}`);
 }

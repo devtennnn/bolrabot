@@ -1,5 +1,6 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { AlertTriangle, CheckCircle2, ExternalLink, MessageCircle, Pause, Play, RefreshCw, Settings2, Trash2, Users, UsersRound, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, LayoutTemplate, MessageCircle, Pause, Pencil, Play, RefreshCw, Settings2, Sparkles, Trash2, Users, UsersRound, Clock } from "lucide-react";
+import Link from "next/link";
 import { deleteBot, retryWebhook, setBotPaused } from "@/app/actions/bots";
 import { installModule, setModuleEnabled, uninstallModule } from "@/app/actions/modules";
 import { ActionButton, ActionSwitch } from "@/components/controls";
@@ -13,6 +14,7 @@ import { requireUser } from "@/lib/auth";
 import { allowsModule, planOf } from "@/lib/plans";
 import { PlanBadge, UpgradeButton } from "@/components/plan-lock";
 import { getModules } from "@/modules/manifests";
+import { EDIT_MARK, getTemplate } from "@/templates";
 import { getOwnBot } from "./data";
 
 export default async function BotPage({ params, searchParams }: PageProps<"/dashboard/bots/[id]">) {
@@ -22,7 +24,9 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
   const MODULES = getModules(locale);
   const getManifest = (mid: string) => MODULES.find((m) => m.id === mid);
   const { id } = await params;
-  const connected = (await searchParams).connected === "1";
+  const sp = await searchParams;
+  const connected = sp.connected === "1";
+  const applied = typeof sp.template === "string" ? getTemplate(sp.template, locale) : undefined;
   const bot = await getOwnBot(user.id, id);
 
   const installed = await db.select().from(botModules).where(eq(botModules.botId, bot.id));
@@ -34,6 +38,8 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
     .map((r) => ({ row: r, m: getManifest(r.moduleId)! }))
     .filter((x) => x.m)
     .sort((a, b) => a.m.priority - b.m.priority);
+  // Features that still hold a template's "✏️ …" placeholders the owner should replace with their own details.
+  const toEdit = mods.filter(({ row }) => JSON.stringify(row.config).includes(EDIT_MARK));
   const available = MODULES.filter((m) => !installed.some((r) => r.moduleId === m.id));
 
   return (
@@ -44,6 +50,46 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
           <span>
             <b>{f(T.liveTitle, { u: bot.username })}</b> {T.liveText}
           </span>
+        </div>
+      )}
+      {connected && (
+        <Link
+          href={`/dashboard/bots/${bot.id}/templates`}
+          className="mb-6 flex items-center gap-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-indigo-50 px-4 py-4 text-sm transition hover:border-brand-300"
+        >
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-xl shadow-sm">☕</div>
+          <span className="min-w-0 flex-1">
+            <b className="block text-slate-900">{T.templatesTitle}</b>
+            <span className="text-slate-600">{T.templatesText}</span>
+          </span>
+          <span className={buttonClass("primary", "sm")}>{T.templatesCta}</span>
+        </Link>
+      )}
+      {applied && (
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-900" data-testid="template-applied">
+          <div className="flex items-center gap-2 font-semibold">
+            <Sparkles className="size-4" /> {f(T.templateApplied, { name: `${applied.emoji} ${applied.name}` })}
+          </div>
+          <p className="mt-1 text-emerald-800">{T.templateNext}</p>
+          <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-emerald-800">
+            <li>{T.templateStep1}</li>
+            {applied.products.length > 0 && <li>{T.templateStep2}</li>}
+            <li>{T.templateStep3}</li>
+          </ol>
+        </div>
+      )}
+      {toEdit.length > 0 && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="template-todo">
+          <div className="flex items-center gap-2 font-medium">
+            <Pencil className="size-4 shrink-0" /> {T.editTitle}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {toEdit.map(({ m }) => (
+              <Link key={m.id} href={`/dashboard/bots/${bot.id}/modules/${m.id}`} className="rounded-full bg-white px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100">
+                {m.name} →
+              </Link>
+            ))}
+          </div>
         </div>
       )}
       {bot.status === "error" && (
@@ -72,6 +118,9 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
           <p className="text-sm text-slate-500">@{bot.username}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href={`/dashboard/bots/${bot.id}/templates`} className={buttonClass("secondary", "sm")}>
+            <LayoutTemplate className="size-3.5" /> {T.templates}
+          </Link>
           <a href={`https://t.me/${bot.username}`} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
             <ExternalLink className="size-3.5" /> {T.openTelegram}
           </a>
