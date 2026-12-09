@@ -10,7 +10,7 @@ import { changeOrderStatus } from "@/lib/orders";
 import { tg } from "@/lib/telegram";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
-import { MAX_PRODUCTS, parsePrice, shopText } from "@/modules/shop";
+import { MAX_PRODUCTS, parsePrice, sanitizeOptions, shopText } from "@/modules/shop";
 
 type Result = { ok: boolean; error?: string };
 
@@ -41,7 +41,7 @@ function decodeImage(dataUrl: string): { mime: string; data: Buffer } | null {
 
 export async function saveProduct(
   botId: string,
-  input: { id?: string; name: string; description: string; price: string; image?: string | null },
+  input: { id?: string; name: string; description: string; price: string; image?: string | null; options?: { name: string; choices: string }[] },
 ): Promise<Result> {
   const user = await requireUser();
   await ownBot(user.id, botId);
@@ -51,6 +51,7 @@ export async function saveProduct(
   const price = parsePrice(input.price);
   if (!price) return { ok: false, error: E.price };
   const description = String(input.description ?? "").trim().slice(0, 700);
+  const options = sanitizeOptions(input.options);
 
   let existing: typeof products.$inferSelect | undefined;
   if (input.id) {
@@ -70,8 +71,8 @@ export async function saveProduct(
     imageId = row.id;
   } else if (input.image === null) imageId = null;
 
-  if (existing) await db.update(products).set({ name, description, price, imageId }).where(eq(products.id, existing.id));
-  else await db.insert(products).values({ botId, name, description, price, imageId });
+  if (existing) await db.update(products).set({ name, description, price, options, imageId }).where(eq(products.id, existing.id));
+  else await db.insert(products).values({ botId, name, description, price, options, imageId });
   if (existing?.imageId && existing.imageId !== imageId) await db.delete(images).where(eq(images.id, existing.imageId));
 
   await logActivity({ actor: "user", action: "shop.product_saved", userId: user.id, botId, details: { name } });

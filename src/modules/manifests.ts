@@ -318,8 +318,35 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
       { type: "toggle", key: "askAddress", label: SH.askAddress },
       { type: "toggle", key: "payKhqr", label: SH.payKhqr, help: SH.payKhqrHelp },
       { type: "toggle", key: "payCod", label: SH.payCod },
+      {
+        type: "list",
+        key: "deliveryZones",
+        label: SH.deliveryZones,
+        help: SH.deliveryZonesHelp,
+        itemLabel: SH.zone,
+        max: 8,
+        fields: [
+          { type: "text", key: "name", label: SH.zoneName, maxLength: 40 },
+          { type: "text", key: "fee", label: SH.zoneFee, placeholder: "1.50", maxLength: 12 },
+        ],
+      },
+      { type: "text", key: "freeOver", label: SH.freeOver, help: SH.freeOverHelp, placeholder: "30", maxLength: 12 },
+      {
+        type: "list",
+        key: "coupons",
+        label: SH.coupons,
+        help: SH.couponsHelp,
+        itemLabel: SH.coupon,
+        max: 20,
+        fields: [
+          { type: "text", key: "code", label: SH.couponCode, placeholder: "NEW10", maxLength: 32 },
+          { type: "select", key: "kind", label: SH.couponKind, options: [{ value: "percent", label: SH.couponPercent }, { value: "amount", label: SH.couponAmount }] },
+          { type: "text", key: "value", label: SH.couponValue, placeholder: "10", maxLength: 12 },
+          { type: "text", key: "minTotal", label: SH.couponMin, maxLength: 12 },
+        ],
+      },
     ],
-    defaults: { command: "shop", intro: SH.defaults.intro, currency: "USD", lang: locale, keyboardButton: true, askAddress: true, payKhqr: true, payCod: true },
+    defaults: { command: "shop", intro: SH.defaults.intro, currency: "USD", lang: locale, keyboardButton: true, askAddress: true, payKhqr: true, payCod: true, deliveryZones: [], freeOver: "", coupons: [] },
     preview: (c) => {
       const L = shopText(c.lang);
       const cur = c.currency === "KHR" ? "KHR" : "USD";

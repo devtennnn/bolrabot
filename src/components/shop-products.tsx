@@ -4,15 +4,17 @@ import { useRef, useState, useTransition } from "react";
 import { deleteProduct, saveProduct, setProductActive } from "@/app/actions/shop";
 import { f } from "@/i18n";
 import { useT } from "@/i18n/client";
-import { money, type Currency } from "@/modules/shop";
+import type { ProductOption } from "@/db/schema";
+import { choicesText, MAX_OPTION_GROUPS, money, type Currency } from "@/modules/shop";
 import { ActionSwitch } from "./controls";
 import { resizeImage } from "./resize-image";
 import { Button, Card, Input, Label, Textarea } from "./ui";
 
-export type ShopProductRow = { id: string; name: string; description: string; price: string; imageId: string | null; active: boolean };
-type Draft = { id?: string; name: string; description: string; price: string; preview: string | null; image?: string | null };
+export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; imageId: string | null; active: boolean };
+type OptionDraft = { name: string; choices: string };
+type Draft = { id?: string; name: string; description: string; price: string; options: OptionDraft[]; preview: string | null; image?: string | null };
 
-const blank: Draft = { name: "", description: "", price: "", preview: null };
+const blank: Draft = { name: "", description: "", price: "", options: [], preview: null };
 
 /** The owner's product list, with an inline form to add or edit a product (name, price, description, photo). */
 export function ShopProducts({ botId, products, currency }: { botId: string; products: ShopProductRow[]; currency: Currency }) {
@@ -34,7 +36,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
         e.preventDefault();
         setError(null);
         start(async () => {
-          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image });
+          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options: draft.options });
           if (r.ok) setDraft(null);
           else setError(r.error ?? null);
         });
@@ -104,6 +106,29 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
         <Label htmlFor="p-desc">{S.description}</Label>
         <Textarea id="p-desc" value={draft.description} maxLength={700} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </div>
+      <div>
+        <Label>{S.options}</Label>
+        <p className="mb-2 text-xs text-slate-500">{S.optionsHelp}</p>
+        <div className="space-y-2">
+          {draft.options.map((o, i) => {
+            const set = (v: Partial<OptionDraft>) => setDraft({ ...draft, options: draft.options.map((x, j) => (j === i ? { ...x, ...v } : x)) });
+            return (
+              <div key={i} className="flex flex-col gap-2 sm:flex-row" data-testid="option-row">
+                <Input aria-label={S.optionName} placeholder={S.optionName} value={o.name} maxLength={24} className="sm:w-44" onChange={(e) => set({ name: e.target.value })} />
+                <Input aria-label={S.optionChoices} placeholder={S.optionChoices} value={o.choices} maxLength={300} className="flex-1" onChange={(e) => set({ choices: e.target.value })} />
+                <Button type="button" variant="ghost" size="sm" aria-label={S.removeOption} onClick={() => setDraft({ ...draft, options: draft.options.filter((_, j) => j !== i) })}>
+                  <X className="size-4" />
+                </Button>
+              </div>
+            );
+          })}
+          {draft.options.length < MAX_OPTION_GROUPS && (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setDraft({ ...draft, options: [...draft.options, { name: "", choices: "" }] })}>
+              <Plus className="size-4" /> {S.addOption}
+            </Button>
+          )}
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending}>
           {pending && <Loader2 className="size-4 animate-spin" />} {S.save}
@@ -154,6 +179,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   <div className={p.active ? "truncate font-medium text-slate-900" : "truncate font-medium text-slate-400 line-through"}>{p.name}</div>
                   <div className="text-sm text-slate-500">
                     {money(p.price, currency)}
+                    {p.options.length > 0 && <> · {p.options.map((o) => `${o.name}: ${choicesText(o.choices)}`).join(" · ")}</>}
                     {!p.active && <> · {S.hidden}</>}
                   </div>
                 </div>
@@ -162,7 +188,9 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   size="sm"
                   variant="ghost"
                   aria-label={S.edit}
-                  onClick={() => open({ id: p.id, name: p.name, description: p.description, price: p.price, preview: p.imageId ? `/api/img/${p.imageId}` : null })}
+                  onClick={() =>
+                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: choicesText(o.choices) })), preview: p.imageId ? `/api/img/${p.imageId}` : null })
+                  }
                 >
                   <Pencil className="size-4" />
                 </Button>

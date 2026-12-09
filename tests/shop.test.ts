@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cartItems, cleanCart, itemsTotal, money, nextActions, parsePrice, shopText, SHOP_TEXT } from "../src/modules/shop";
+import {
+  cartItems, choicesText, cleanCart, couponsOf, findCoupon, itemLines, itemsTotal, money, nextActions, orderTotals, parseChoices, parsePrice, sanitizeOptions, shopText, SHOP_TEXT, zonesOf,
+} from "../src/modules/shop";
 
 test("prices typed by the owner are read in any usual form", () => {
   assert.equal(parsePrice("2.5"), "2.50");
@@ -17,7 +19,7 @@ test("money is formatted per currency", () => {
 });
 
 test("carts drop removed products and keep quantities in range", () => {
-  const ids = new Set(["a", "b"]);
+  const ids = [{ id: "a", name: "A", price: "1" }, { id: "b", name: "B", price: "1" }];
   assert.deepEqual(cleanCart({ a: 2, b: 0, gone: 3 }, ids), { a: 2 });
   assert.deepEqual(cleanCart({ a: 500 }, ids), { a: 99 });
   assert.deepEqual(cleanCart(null, ids), {});
@@ -44,4 +46,45 @@ test("bot texts exist in both languages with the same keys", () => {
   const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === "object" ? keys(v).map((x) => `${k}.${x}`) : [k])).sort();
   assert.deepEqual(keys(SHOP_TEXT.km), keys(SHOP_TEXT.en));
   assert.equal(shopText("xx"), SHOP_TEXT.km);
+});
+
+test("option choices are read with their extra price", () => {
+  assert.deepEqual(parseChoices("S, M, L +1, XL +$2.50"), [
+    { label: "S", extra: "0.00" },
+    { label: "M", extra: "0.00" },
+    { label: "L", extra: "1.00" },
+    { label: "XL", extra: "2.50" },
+  ]);
+  assert.deepEqual(parseChoices("តូច, ធំ +១០០០"), [{ label: "តូច", extra: "0.00" }, { label: "ធំ", extra: "1000.00" }]);
+  assert.equal(choicesText(parseChoices("S, L +1")), "S, L +1");
+  const groups = sanitizeOptions([{ name: "Size", choices: "S, M" }, { name: "", choices: "x" }, { name: "Sugar", choices: "" }, { name: "Ice", choices: "Yes, No" }, { name: "More", choices: "a" }]);
+  assert.deepEqual(groups.map((g) => g.name), ["Size", "Ice"]);
+});
+
+test("cart lines carry the chosen options and their price", () => {
+  const tea = { id: "t", name: "Tea", price: "2.00", options: sanitizeOptions([{ name: "Size", choices: "M, L +0.5" }, { name: "Sugar", choices: "100%, 50%" }]) };
+  const cart = cleanCart({ "t~11": 2, "t~01": 1, "t~21": 1, t: 1, "t~1": 1 }, [tea]);
+  assert.deepEqual(cart, { "t~11": 2, "t~01": 1 });
+  const items = cartItems(cart, [tea]);
+  assert.deepEqual(items.map((i) => [i.id, i.price, i.options]), [["t~11", "2.50", "L, 50%"], ["t~01", "2.00", "M, 50%"]]);
+  assert.equal(itemsTotal(items), "7.00");
+  assert.equal(itemLines(items.slice(0, 1), "USD"), "2 × Tea (L, 50%) — $5.00");
+});
+
+test("delivery zones, free delivery and promo codes", () => {
+  const config = {
+    deliveryZones: [{ name: "Phnom Penh", fee: "1.5" }, { name: "Pickup", fee: "0" }, { name: "", fee: "2" }],
+    freeOver: "20",
+    coupons: [{ code: " new 10 ", kind: "percent", value: "10", minTotal: "" }, { code: "BIG", kind: "amount", value: "5", minTotal: "30" }, { code: "BAD", kind: "percent", value: "0" }],
+  };
+  const zones = zonesOf(config);
+  assert.deepEqual(zones, [{ name: "Phnom Penh", fee: 150 }, { name: "Pickup", fee: 0 }]);
+  assert.deepEqual(couponsOf(config).map((c) => c.code), ["NEW10", "BIG"]);
+  assert.equal(findCoupon(config, "new10")?.value, 10);
+  assert.equal(findCoupon(config, "nope"), undefined);
+  const items = [{ id: "a", name: "A", price: "10.00", qty: 1 }];
+  assert.deepEqual(orderTotals(items, { zone: zones[0], freeOver: 2000, coupon: findCoupon(config, "NEW10") }), { subtotal: 1000, discount: 100, delivery: 150, total: 1050 });
+  assert.deepEqual(orderTotals(items, { coupon: findCoupon(config, "BIG") }), { subtotal: 1000, discount: 0, delivery: 0, total: 1000 }, "under the minimum");
+  const big = [{ id: "a", name: "A", price: "25.00", qty: 2 }];
+  assert.deepEqual(orderTotals(big, { zone: zones[0], freeOver: 2000, coupon: findCoupon(config, "BIG") }), { subtotal: 5000, discount: 500, delivery: 0, total: 4500 });
 });

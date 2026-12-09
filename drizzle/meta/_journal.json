@@ -71,6 +71,13 @@
       "when": 1796561236604,
       "tag": "0009_help_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796818247205,
+      "tag": "0010_shop_options",
+      "breakpoints": true
     }
   ]
 }

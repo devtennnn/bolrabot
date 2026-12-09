@@ -47,7 +47,7 @@ async function loadConversations(botId: string): Promise<Conversation[]> {
 async function loadShop(botId: string) {
   const [qr] = await db.select({ id: images.id }).from(images).where(and(eq(images.botId, botId), eq(images.kind, "qr"))).orderBy(desc(images.createdAt)).limit(1);
   const list = await db
-    .select({ id: products.id, name: products.name, description: products.description, price: products.price, imageId: products.imageId, active: products.active })
+    .select({ id: products.id, name: products.name, description: products.description, price: products.price, options: products.options, imageId: products.imageId, active: products.active })
     .from(products)
     .where(eq(products.botId, botId))
     .orderBy(products.createdAt);

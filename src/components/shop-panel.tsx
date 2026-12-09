@@ -3,7 +3,7 @@ import { updateOrder } from "@/app/actions/shop";
 import type { Order, OrderStatus } from "@/db/schema";
 import { f, fmtDateTime, type Locale } from "@/i18n";
 import type { Dict } from "@/i18n/en";
-import { itemsTotal, money, nextActions, type Currency } from "@/modules/shop";
+import { itemName, itemsTotal, money, nextActions, type Currency } from "@/modules/shop";
 import { ActionButton } from "./controls";
 import { NotifyCard } from "./notify-card";
 import { QrCard } from "./qr-card";
@@ -119,11 +119,33 @@ export function ShopPanel({
                     {o.items.map((i) => (
                       <li key={i.id} className="flex justify-between gap-3">
                         <span className="min-w-0 truncate">
-                          {i.qty} × {i.name}
+                          {i.qty} × {itemName(i)}
                         </span>
                         <span className="shrink-0 tabular-nums">{money(itemsTotal([i]), cur)}</span>
                       </li>
                     ))}
+                    {o.extras && (
+                      <li className="flex justify-between gap-3 border-t border-slate-100 pt-1 text-slate-500">
+                        <span>{S.subtotal}</span>
+                        <span className="tabular-nums">{money(o.extras.subtotal, cur)}</span>
+                      </li>
+                    )}
+                    {o.extras?.discount && (
+                      <li className="flex justify-between gap-3 text-emerald-700">
+                        <span>
+                          🏷 {S.discount} ({o.extras.discount.code})
+                        </span>
+                        <span className="tabular-nums">−{money(o.extras.discount.amount, cur)}</span>
+                      </li>
+                    )}
+                    {o.extras?.delivery && (
+                      <li className="flex justify-between gap-3 text-slate-500">
+                        <span>
+                          🚚 {S.delivery} ({o.extras.delivery.zone})
+                        </span>
+                        <span className="tabular-nums">{Number(o.extras.delivery.fee) ? money(o.extras.delivery.fee, cur) : S.free}</span>
+                      </li>
+                    )}
                     <li className="flex justify-between gap-3 border-t border-slate-100 pt-1 font-semibold text-slate-900">
                       <span>{S.total}</span>
                       <span className="tabular-nums">{money(o.total, cur)}</span>

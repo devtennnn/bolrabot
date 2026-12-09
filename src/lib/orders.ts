@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { images, orders, type Order, type OrderStatus } from "@/db/schema";
-import { ACTION_STATUS, fill, itemLines, money, nextActions, type Currency, type ShopText } from "@/modules/shop";
+import { ACTION_STATUS, fill, itemLines, nextActions, orderTotalLines, type Currency, type ShopText } from "@/modules/shop";
 import { config } from "./config";
 
 type Api = <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
@@ -18,7 +18,7 @@ export function ownerOrderText(o: Order, L: ShopText): string {
     o.address ? `📍 ${o.address}` : null,
     "",
     itemLines(o.items, cur),
-    `${L.total}: ${money(o.total, cur)}`,
+    orderTotalLines(o, L, cur),
     "",
     `${L.owner.pay[o.payment]} · ${L.owner.status[o.status]}`,
   ];

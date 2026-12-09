@@ -1,11 +1,14 @@
 import "server-only";
 import { and, asc, desc, eq, gt, max } from "drizzle-orm";
 import { db } from "@/db";
-import { botChats, images, leads, orders, products, supportMessages, type Cart, type ChatState, type LeadAnswer, type Order } from "@/db/schema";
+import { botChats, images, leads, orders, products, supportMessages, type Cart, type ChatState, type LeadAnswer, type Order, type ProductOption } from "@/db/schema";
 import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/lib/orders";
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
-import { cartCount, cartItems, cleanCart, fill, itemLines, itemsTotal, money, SHOP_BUTTONS, shopText, type Currency, type ShopText } from "./shop";
+import {
+  cartCount, cartItems, choicesText, cleanCart, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
+  type Coupon, type Currency, type ShopText, type Zone,
+} from "./shop";
 import { fillVariables, type Config } from "./types";
 
 export type Ctx = {
@@ -452,11 +455,11 @@ export async function ownerReply({ update, api, bot }: Pick<Ctx, "update" | "api
 const CHECKOUT_TTL_MS = 60 * 60 * 1000;
 const RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
 
-type ShopProduct = { id: string; name: string; description: string; price: string; imageId: string | null };
+type ShopProduct = { id: string; name: string; description: string; price: string; options: ProductOption[]; imageId: string | null };
 
 const loadProducts = (botId: string): Promise<ShopProduct[]> =>
   db
-    .select({ id: products.id, name: products.name, description: products.description, price: products.price, imageId: products.imageId })
+    .select({ id: products.id, name: products.name, description: products.description, price: products.price, options: products.options, imageId: products.imageId })
     .from(products)
     .where(and(eq(products.botId, botId), eq(products.active, true)))
     .orderBy(asc(products.createdAt));
@@ -468,10 +471,14 @@ async function loadQrId(botId: string) {
 
 async function loadCart(botId: string, chatId: number, list: ShopProduct[]): Promise<Cart> {
   const [row] = await db.select({ cart: botChats.cart }).from(botChats).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId))).limit(1);
-  return cleanCart(row?.cart, new Set(list.map((p) => p.id)));
+  return cleanCart(row?.cart, list);
 }
 const saveCart = (botId: string, chatId: number, cart: Cart | null) =>
-  db.update(botChats).set({ cart }).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId)));
+  db.update(botChats).set(cart ? { cart } : { cart: null, coupon: null }).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId)));
+const loadCouponCode = async (botId: string, chatId: number) =>
+  (await db.select({ coupon: botChats.coupon }).from(botChats).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId))).limit(1))[0]?.coupon ?? null;
+const saveCouponCode = (botId: string, chatId: number, coupon: string | null) =>
+  db.update(botChats).set({ coupon }).where(and(eq(botChats.botId, botId), eq(botChats.chatId, chatId)));
 
 type View = { text: string; reply_markup: { inline_keyboard: InlineButton[][] } };
 
@@ -483,18 +490,41 @@ function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText
   return { text: intro.trim() || "🛍", reply_markup: { inline_keyboard: kb } };
 }
 
-function cartView(list: ShopProduct[], cart: Cart, L: ShopText, cur: Currency): View {
+/** Promo codes and delivery settings the cart and checkout need. */
+type ShopExtras = { coupon?: Coupon; hasCoupons: boolean; zones: Zone[]; freeOver: number | null };
+
+function cartView(list: ShopProduct[], cart: Cart, L: ShopText, cur: Currency, x: ShopExtras): View {
   const items = cartItems(cart, list);
   if (!items.length) return { text: L.cartEmpty, reply_markup: { inline_keyboard: [[{ text: L.menu, callback_data: "s:l" }]] } };
-  const total = itemsTotal(items);
+  const t = orderTotals(items, { coupon: x.coupon });
   const kb: InlineButton[][] = items.map((i) => [
     { text: "➖", callback_data: `s:-:${i.id}` },
-    { text: `${i.qty} × ${i.name}`.slice(0, 40), callback_data: "s:c" },
+    { text: `${i.qty} × ${itemName(i)}`.slice(0, 40), callback_data: "s:c" },
     { text: "➕", callback_data: `s:+:${i.id}` },
   ]);
+  if (x.coupon) kb.push([{ text: fill(L.removePromo, { code: x.coupon.code }), callback_data: "s:r" }]);
+  else if (x.hasCoupons) kb.push([{ text: L.promo, callback_data: "s:p" }]);
   kb.push([{ text: L.clear, callback_data: "s:e" }, { text: L.menu, callback_data: "s:l" }]);
-  kb.push([{ text: fill(L.checkout, { total: money(total, cur) }), callback_data: "s:k" }]);
-  return { text: `${L.cartTitle}\n\n${itemLines(items, cur)}\n\n${L.total}: ${money(total, cur)}`, reply_markup: { inline_keyboard: kb } };
+  kb.push([{ text: fill(L.checkout, { total: money(fromCents(t.total), cur) }), callback_data: "s:k" }]);
+  const notes = [
+    x.coupon && !t.discount ? fill(L.promoMin, { code: x.coupon.code, min: money(fromCents(x.coupon.minTotal), cur) }) : null,
+    x.freeOver != null && x.zones.some((z) => z.fee > 0) ? fill(L.freeOver, { min: money(fromCents(x.freeOver), cur) }) : null,
+  ].filter(Boolean);
+  const text = `${L.cartTitle}\n\n${itemLines(items, cur)}\n\n${totalLines(t, L, cur, { code: x.coupon?.code })}${notes.length ? "\n\n" + notes.join("\n") : ""}`;
+  return { text, reply_markup: { inline_keyboard: kb } };
+}
+
+/** The choices of the next option group of a product, as buttons that replace the product's own. */
+function pickerKeyboard(p: ShopProduct, sel: string, L: ShopText, cur: Currency) {
+  const group = p.options[sel.length];
+  const buttons = group.choices.map((c, i) => ({
+    text: `${c.label}${Number(c.extra) > 0 ? ` +${money(c.extra, cur)}` : ""}`.slice(0, 40),
+    callback_data: `s:a:${p.id}:${sel}${i}`,
+  }));
+  const rows: InlineButton[][] = [[{ text: fill(L.choose, { name: group.name }), callback_data: "s:n" }]];
+  for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+  rows.push([{ text: "⬅️", callback_data: `s:b:${p.id}` }]);
+  return { inline_keyboard: rows };
 }
 
 const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText) => {
@@ -519,6 +549,24 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
   const cur: Currency = config.currency === "KHR" ? "KHR" : "USD";
   const cmd = normCommand(config.command) || "shop";
   const intro = String(config.intro ?? "");
+  const zones = zonesOf(config);
+  const freeOver = freeOverOf(config);
+  const hasCoupons = couponsOf(config).length > 0;
+  const extrasFor = async (chatId: number): Promise<ShopExtras> => ({ coupon: findCoupon(config, await loadCouponCode(bot.id, chatId)), hasCoupons, zones, freeOver });
+  /** The delivery area of a checkout: the one picked, or the only one there is. */
+  const zoneOf = (state: { zone?: number }) => (zones.length === 1 ? zones[0] : state.zone !== undefined ? zones[state.zone] : undefined);
+  const zoneButtons = () => ({
+    inline_keyboard: zones.map((z, i) => [{ text: `${z.name} · ${z.fee ? money(fromCents(z.fee), cur) : L.free}`.slice(0, 64), callback_data: `s:z:${i}` }]),
+  });
+  /** After the phone (and address): the delivery area when there are several, else the summary and payment. */
+  const afterContact = async (chatId: number, from: TgUser, state: Extract<ChatState, { form: "checkout" }>) => {
+    if (zones.length > 1) {
+      await saveState(bot.id, chatId, { ...state, step: "zone", at: Date.now() });
+      await api("sendMessage", { chat_id: chatId, text: L.askZone, reply_markup: zoneButtons() });
+      return;
+    }
+    await toPayment(chatId, from, state);
+  };
 
   /** Shows a view in place of a text message, or as a new message under a photo. */
   const show = async (q: TgCallbackQuery, view: View) => {
@@ -535,6 +583,17 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       await api("sendMessage", { chat_id: chatId, text: L.cartEmpty, reply_markup: restingKeyboard(enabled) });
       return;
     }
+    const coupon = findCoupon(config, await loadCouponCode(bot.id, chatId));
+    const zone = zoneOf(state);
+    const t = orderTotals(items, { zone, freeOver, coupon });
+    const extras =
+      t.discount || zone
+        ? {
+            subtotal: fromCents(t.subtotal),
+            ...(zone ? { delivery: { zone: zone.name, fee: fromCents(t.delivery) } } : {}),
+            ...(t.discount && coupon ? { discount: { code: coupon.code, amount: fromCents(t.discount) } } : {}),
+          }
+        : null;
     const values = {
       botId: bot.id,
       chatId,
@@ -543,7 +602,8 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       phone: state.phone ?? "",
       address: state.address ?? "",
       items,
-      total: itemsTotal(items),
+      total: fromCents(t.total),
+      extras,
       currency: cur,
       payment: method,
       status: method === "khqr" ? ("awaiting_payment" as const) : ("new" as const),
@@ -575,9 +635,12 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
     const list = await loadProducts(bot.id);
     const items = cartItems(await loadCart(bot.id, chatId, list), list);
     const details = [state.phone && `📱 ${L.phone}: ${state.phone}`, state.address && `📍 ${L.address}: ${state.address}`].filter(Boolean).join("\n");
+    const coupon = findCoupon(config, await loadCouponCode(bot.id, chatId));
+    const zone = zoneOf(state);
+    const t = orderTotals(items, { zone, freeOver, coupon });
     await api("sendMessage", {
       chat_id: chatId,
-      text: `${L.summary}\n\n${itemLines(items, cur)}\n${L.total}: ${money(itemsTotal(items), cur)}${details ? "\n\n" + details : ""}`,
+      text: `${L.summary}\n\n${itemLines(items, cur)}\n\n${totalLines(t, L, cur, { zone: zone?.name, code: coupon?.code })}${details ? "\n\n" + details : ""}`,
       reply_markup: restingKeyboard(enabled),
     });
     const qrId = config.payKhqr === false ? null : await loadQrId(bot.id);
@@ -653,7 +716,8 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
           await show(q, catalogView(list, cart, intro, L, cur));
           return true;
         }
-        const caption = `${product.name}\n${money(product.price, cur)}${product.description ? "\n\n" + product.description : ""}`;
+        const opts = product.options.map((g) => `${g.name}: ${choicesText(g.choices)}`).join("\n");
+        const caption = `${product.name}\n${money(product.price, cur)}${product.description ? "\n\n" + product.description : ""}${opts ? "\n\n" + opts : ""}`;
         const sent = product.imageId
           ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L) }).catch(() => null)
           : null;
@@ -665,26 +729,59 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
           await api("answerCallbackQuery", { callback_query_id: q.id, text: L.unavailable });
           return true;
         }
-        cart[product.id] = Math.min(99, (cart[product.id] ?? 0) + 1);
+        const sel = (id ?? "").replace(/\D/g, "");
+        if (sel.length < product.options.length) {
+          // Pick the options first, one group at a time, on the product's own message.
+          await api("answerCallbackQuery", { callback_query_id: q.id });
+          await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: pickerKeyboard(product, sel, L, cur) }).catch(() => {});
+          return true;
+        }
+        const key = lineKey(product.id, sel.slice(0, product.options.length));
+        if (!cleanCart({ [key]: 1 }, [product])[key]) {
+          await api("answerCallbackQuery", { callback_query_id: q.id, text: L.unavailable });
+          return true;
+        }
+        cart[key] = Math.min(99, (cart[key] ?? 0) + 1);
         await saveCart(bot.id, chatId, cart);
         await api("answerCallbackQuery", { callback_query_id: q.id, text: `${L.added} · ${fill(L.cart, { n: cartCount(cart) })}` });
         await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L) }).catch(() => {});
         return true;
       }
+      case "b": {
+        if (product) await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L) }).catch(() => {});
+        return true;
+      }
       case "+":
       case "-": {
-        if (product) {
-          const qty = (cart[product.id] ?? 0) + (op === "+" ? 1 : -1);
-          if (qty > 0) cart[product.id] = Math.min(99, qty);
-          else delete cart[product.id];
+        // arg is the cart line ("<product id>~<choices>").
+        if (arg && cart[arg]) {
+          const qty = cart[arg] + (op === "+" ? 1 : -1);
+          if (qty > 0) cart[arg] = Math.min(99, qty);
+          else delete cart[arg];
           await saveCart(bot.id, chatId, cart);
         }
-        await show(q, cartView(list, cart, L, cur));
+        await show(q, cartView(list, cart, L, cur, await extrasFor(chatId)));
         return true;
       }
       case "c":
-        await show(q, cartView(list, cart, L, cur));
+        await show(q, cartView(list, cart, L, cur, await extrasFor(chatId)));
         return true;
+      case "p":
+        await saveState(bot.id, chatId, { form: "coupon", at: Date.now() });
+        await api("sendMessage", { chat_id: chatId, text: L.askPromo, reply_markup: { force_reply: true, input_field_placeholder: "CODE" } });
+        return true;
+      case "r":
+        await saveCouponCode(bot.id, chatId, null);
+        await show(q, cartView(list, cart, L, cur, await extrasFor(chatId)));
+        return true;
+      case "z": {
+        const state = await loadState(bot.id, chatId);
+        const zone = Number(arg);
+        if (state?.form !== "checkout" || state.step !== "zone" || !zones[zone]) return true;
+        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+        await toPayment(chatId, q.from, { ...state, zone });
+        return true;
+      }
       case "e":
         await saveCart(bot.id, chatId, null);
         await show(q, catalogView(list, {}, intro, L, cur));
@@ -728,6 +825,22 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
   }
 
   const state = await loadState(bot.id, m.chat.id);
+  if (state?.form === "coupon") {
+    await saveState(bot.id, m.chat.id, null);
+    if (command || Date.now() - state.at > CHECKOUT_TTL_MS || !m.text) return false;
+    const coupon = findCoupon(config, m.text);
+    const list = await loadProducts(bot.id);
+    const cart = await loadCart(bot.id, m.chat.id, list);
+    if (!coupon) {
+      await api("sendMessage", { chat_id: m.chat.id, text: L.promoBad, reply_markup: restingKeyboard(enabled) });
+    } else {
+      await saveCouponCode(bot.id, m.chat.id, coupon.code);
+      const t = orderTotals(cartItems(cart, list), { coupon });
+      if (t.discount) await api("sendMessage", { chat_id: m.chat.id, text: fill(L.promoApplied, { code: coupon.code, amount: money(fromCents(t.discount), cur) }), reply_markup: restingKeyboard(enabled) });
+    }
+    await api("sendMessage", { chat_id: m.chat.id, ...cartView(list, cart, L, cur, await extrasFor(m.chat.id)) });
+    return true;
+  }
   if (state?.form === "checkout") {
     if (Date.now() - state.at > CHECKOUT_TTL_MS) {
       await saveState(bot.id, m.chat.id, null);
@@ -753,7 +866,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         await api("sendMessage", { chat_id: m.chat.id, text: L.askAddress, reply_markup: addressKeyboard(L) });
         return true;
       }
-      await toPayment(m.chat.id, m.from, { ...state, phone });
+      await afterContact(m.chat.id, m.from, { ...state, phone });
       return true;
     }
     if (state.step === "address") {
@@ -763,7 +876,11 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         await api("sendMessage", { chat_id: m.chat.id, text: L.askAddress, reply_markup: addressKeyboard(L) });
         return true;
       }
-      await toPayment(m.chat.id, m.from, { ...state, address });
+      await afterContact(m.chat.id, m.from, { ...state, address });
+      return true;
+    }
+    if (state.step === "zone") {
+      await api("sendMessage", { chat_id: m.chat.id, text: L.askZone, reply_markup: zoneButtons() });
       return true;
     }
     // Waiting for the payment choice: show the buttons again.
