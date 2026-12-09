@@ -11,6 +11,7 @@ Build Telegram bots without code. Users paste a bot token from @BotFather, insta
 - User dashboard: bots, subscribers, messages handled, recent activity
 - Feature marketplace with category filters: install / enable / disable / uninstall per bot
 - Settings forms generated from each feature's schema, with a live Telegram chat preview
+- Shop templates (`/dashboard/bots/<id>/templates`): coffee shop, clothing store, online seller, food, services/booking and general store. One tap sets up the welcome, menu, auto replies, shop (with sample products when the shop is empty), booking form, live chat and broadcast; `[✏️ …]` placeholders mark the details to replace, and the bot page lists the features that still have them (`src/templates/index.ts`)
 - Activity logs (per user, plus a platform-wide log for admins)
 - Billing: 3-day free trial, KHQR payment page with live status, payment history
 - Admin panel (`/admin`, answers 404 to non-admins): platform stats, user management (suspend, re-activate, +30 days, admin role), bots, payments and the global activity log
