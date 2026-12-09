@@ -754,8 +754,9 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       case "+":
       case "-": {
         // arg is the cart line ("<product id>~<choices>").
-        if (arg && cart[arg]) {
-          const qty = cart[arg] + (op === "+" ? 1 : -1);
+        // ➕ also works on a line just removed (its button may still be on screen), if it still matches a product.
+        if (arg && (cart[arg] || (op === "+" && cleanCart({ [arg]: 1 }, list)[arg]))) {
+          const qty = (cart[arg] ?? 0) + (op === "+" ? 1 : -1);
           if (qty > 0) cart[arg] = Math.min(99, qty);
           else delete cart[arg];
           await saveCart(bot.id, chatId, cart);
