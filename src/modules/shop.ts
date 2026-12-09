@@ -1,5 +1,5 @@
 // Shop helpers without database or network access: money, prices, carts, order texts and the bot's own wording.
-import type { Cart, OrderItem, OrderStatus } from "@/db/schema";
+import type { Cart, OrderExtras, OrderItem, OrderStatus, ProductOption } from "@/db/schema";
 import { toAsciiDigits } from "./lead";
 
 export type Currency = "USD" | "KHR";
@@ -29,26 +29,172 @@ export function parsePrice(input: string): string | null {
   return n > 0 ? n.toFixed(2) : null;
 }
 
-/** Keeps only products that still exist and quantities within limits. */
-export function cleanCart(cart: Cart | null | undefined, productIds: Set<string>): Cart {
+/* ---------- Product options (size, colour, sugar…) ---------- */
+
+export const MAX_OPTION_GROUPS = 2;
+export const MAX_CHOICES = 10;
+
+/** Reads "S, M, L +1, XL +$2" (Khmer digits too) into choices; an extra after "+" is added to the price. */
+export function parseChoices(text: string): ProductOption["choices"] {
+  return String(text ?? "")
+    .split(/[,،\n]/)
+    .map((part) => {
+      const m = /^(.*?)\s*\+\s*([$៛]?\s*[\d០-៩.,]+\s*[$៛]?)\s*$/.exec(part.trim());
+      const label = (m ? m[1] : part).trim().slice(0, 24);
+      const extra = m ? parseAmount(m[2]) : "0.00";
+      return { label, extra: extra ?? "0.00" };
+    })
+    .filter((c) => c.label)
+    .slice(0, MAX_CHOICES);
+}
+
+/** The choices back as the owner types them: "S, M, L +1". */
+export const choicesText = (choices: ProductOption["choices"]) =>
+  choices.map((c) => (Number(c.extra) > 0 ? `${c.label} +${Number(c.extra)}` : c.label)).join(", ");
+
+/** Option groups sent from the browser ({ name, choices: "S, M, L +1" }), cleaned. Groups without a name or choices are dropped. */
+export function sanitizeOptions(raw: unknown): ProductOption[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((g) => {
+      const o = (g && typeof g === "object" ? g : {}) as { name?: unknown; choices?: unknown };
+      const choices = Array.isArray(o.choices)
+        ? (o.choices as { label?: unknown; extra?: unknown }[]).map((c) => ({ label: String(c?.label ?? "").trim().slice(0, 24), extra: parseAmount(String(c?.extra ?? "0")) ?? "0.00" })).filter((c) => c.label).slice(0, MAX_CHOICES)
+        : parseChoices(String(o.choices ?? ""));
+      return { name: String(o.name ?? "").trim().slice(0, 24), choices };
+    })
+    .filter((g) => g.name && g.choices.length)
+    .slice(0, MAX_OPTION_GROUPS);
+}
+
+/** What the cart needs to know about a product. */
+export type CartProduct = { id: string; name: string; price: string; options?: ProductOption[] | null };
+
+/** A cart line: the product id, then "~" and one digit per option group for the chosen choices. */
+export const lineKey = (productId: string, sel = "") => (sel ? `${productId}~${sel}` : productId);
+
+/** The product, unit price (in cents) and chosen labels of a cart line, or null when it no longer matches the product. */
+export function resolveLine(key: string, byId: Map<string, CartProduct>) {
+  const [id, sel = ""] = key.split("~");
+  const product = byId.get(id);
+  if (!product) return null;
+  const groups = product.options ?? [];
+  if (sel.length !== groups.length || !/^\d*$/.test(sel)) return null;
+  let cents = toCents(product.price);
+  const labels: string[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    const choice = groups[g].choices[Number(sel[g])];
+    if (!choice) return null;
+    cents += toCents(choice.extra);
+    labels.push(choice.label);
+  }
+  return { product, cents, options: labels.join(", ") };
+}
+
+/** Keeps only lines that still match a product (and its options) and quantities within limits. */
+export function cleanCart(cart: Cart | null | undefined, products: CartProduct[]): Cart {
+  const byId = new Map(products.map((p) => [p.id, p]));
   const out: Cart = {};
-  for (const [id, qty] of Object.entries(cart ?? {})) {
+  for (const [key, qty] of Object.entries(cart ?? {})) {
     const q = Math.min(MAX_QTY, Math.floor(Number(qty)));
-    if (productIds.has(id) && q > 0 && Object.keys(out).length < MAX_CART_LINES) out[id] = q;
+    if (q > 0 && resolveLine(key, byId) && Object.keys(out).length < MAX_CART_LINES) out[key] = q;
   }
   return out;
 }
 
 export const cartCount = (cart: Cart) => Object.values(cart).reduce((a, b) => a + b, 0);
 
-export function cartItems(cart: Cart, products: { id: string; name: string; price: string }[]): OrderItem[] {
-  return products.filter((p) => cart[p.id]).map((p) => ({ id: p.id, name: p.name, price: p.price, qty: cart[p.id] }));
+/** The cart's lines in the shop's product order. Each item's id is its cart line. */
+export function cartItems(cart: Cart, products: CartProduct[]): OrderItem[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const order = new Map(products.map((p, i) => [p.id, i]));
+  return Object.keys(cart)
+    .map((key) => ({ key, line: resolveLine(key, byId) }))
+    .filter((x) => x.line && cart[x.key] > 0)
+    .sort((a, b) => order.get(a.line!.product.id)! - order.get(b.line!.product.id)!)
+    .map(({ key, line }) => ({ id: key, name: line!.product.name, price: fromCents(line!.cents), qty: cart[key], ...(line!.options ? { options: line!.options } : {}) }));
 }
 
 export const itemsTotal = (items: OrderItem[]) => fromCents(items.reduce((sum, i) => sum + toCents(i.price) * i.qty, 0));
 
+export const itemName = (i: OrderItem) => (i.options ? `${i.name} (${i.options})` : i.name);
+
 export const itemLines = (items: OrderItem[], currency: Currency) =>
-  items.map((i) => `${i.qty} × ${i.name} — ${money(toCents(i.price) * i.qty / 100, currency)}`).join("\n");
+  items.map((i) => `${i.qty} × ${itemName(i)} — ${money(toCents(i.price) * i.qty / 100, currency)}`).join("\n");
+
+/* ---------- Delivery and promo codes ---------- */
+
+/** Like parsePrice, but 0 is allowed ("free"). */
+export function parseAmount(input: string): string | null {
+  const s = toAsciiDigits(String(input ?? "")).replace(/[\s$៛,]|usd|khr|riel/gi, "").trim();
+  return /^\d{1,9}(\.\d{1,2})?$/.test(s) ? Number(s).toFixed(2) : null;
+}
+
+export type Zone = { name: string; fee: number };
+/** Delivery areas set in the shop's settings, with fees in cents. */
+export function zonesOf(config: Record<string, unknown>): Zone[] {
+  const list = Array.isArray(config.deliveryZones) ? (config.deliveryZones as { name?: unknown; fee?: unknown }[]) : [];
+  return list
+    .map((z) => ({ name: String(z?.name ?? "").trim(), fee: parseAmount(String(z?.fee ?? "")) }))
+    .filter((z): z is { name: string; fee: string } => !!z.name && z.fee !== null)
+    .map((z) => ({ name: z.name, fee: toCents(z.fee) }));
+}
+/** The order total (in cents) from which delivery is free, or null. */
+export const freeOverOf = (config: Record<string, unknown>) => {
+  const v = parseAmount(String(config.freeOver ?? ""));
+  return v && Number(v) > 0 ? toCents(v) : null;
+};
+
+export type Coupon = { code: string; kind: "percent" | "amount"; value: number; minTotal: number };
+export const normCode = (s: string) => toAsciiDigits(String(s ?? "")).replace(/\s+/g, "").toUpperCase().slice(0, 32);
+/** Promo codes set in the shop's settings. value: percent (1–100) or an amount in cents; minTotal in cents. */
+export function couponsOf(config: Record<string, unknown>): Coupon[] {
+  const list = Array.isArray(config.coupons) ? (config.coupons as Record<string, unknown>[]) : [];
+  const out: Coupon[] = [];
+  for (const c of list) {
+    const code = normCode(String(c?.code ?? ""));
+    const kind = c?.kind === "amount" ? "amount" : "percent";
+    const v = parseAmount(String(c?.value ?? ""));
+    if (!code || !v || Number(v) <= 0) continue;
+    const value = kind === "percent" ? Math.min(100, Number(v)) : toCents(v);
+    out.push({ code, kind, value, minTotal: toCents(parseAmount(String(c?.minTotal ?? "")) ?? "0") });
+  }
+  return out;
+}
+export const findCoupon = (config: Record<string, unknown>, code: string | null | undefined) =>
+  code ? couponsOf(config).find((c) => c.code === normCode(code)) : undefined;
+
+/** The discount a code gives on a subtotal (cents); 0 when the subtotal is under the code's minimum. */
+export function discountCents(coupon: Coupon | undefined, subtotal: number): number {
+  if (!coupon || subtotal < coupon.minTotal) return 0;
+  const d = coupon.kind === "percent" ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
+  return Math.min(subtotal, d);
+}
+
+/** Subtotal, delivery fee, discount and total of a cart, in cents. */
+export function orderTotals(items: OrderItem[], opts: { zone?: Zone; freeOver?: number | null; coupon?: Coupon }) {
+  const subtotal = toCents(itemsTotal(items));
+  const discount = discountCents(opts.coupon, subtotal);
+  const delivery = opts.zone ? (opts.freeOver != null && subtotal - discount >= opts.freeOver ? 0 : opts.zone.fee) : 0;
+  return { subtotal, discount, delivery, total: subtotal - discount + delivery };
+}
+
+/** The lines under the items: subtotal, discount and delivery (only those that apply), then the total. */
+export function totalLines(t: ReturnType<typeof orderTotals>, L: ShopText, cur: Currency, info: { zone?: string; code?: string }) {
+  const lines: string[] = [];
+  if (t.discount || info.zone) lines.push(`${L.subtotal}: ${money(fromCents(t.subtotal), cur)}`);
+  if (t.discount) lines.push(`🏷 ${L.discount} (${info.code}): −${money(fromCents(t.discount), cur)}`);
+  if (info.zone) lines.push(`🚚 ${L.delivery} (${info.zone}): ${t.delivery ? money(fromCents(t.delivery), cur) : L.free}`);
+  lines.push(`${L.total}: ${money(fromCents(t.total), cur)}`);
+  return lines.join("\n");
+}
+
+/** The total lines of a saved order. */
+export function orderTotalLines(o: { total: string; extras?: OrderExtras | null }, L: ShopText, cur: Currency) {
+  const x = o.extras;
+  if (!x) return `${L.total}: ${money(o.total, cur)}`;
+  const t = { subtotal: toCents(x.subtotal), discount: x.discount ? toCents(x.discount.amount) : 0, delivery: x.delivery ? toCents(x.delivery.fee) : 0, total: toCents(o.total) };
+  return totalLines(t, L, cur, { zone: x.delivery?.zone, code: x.discount?.code });
+}
 
 /** What the owner can do next with an order in each status (Telegram buttons and dashboard). */
 export function nextActions(status: OrderStatus): ("confirm" | "done" | "cancel")[] {
@@ -77,6 +223,20 @@ export const SHOP_TEXT = {
     cartTitle: "🛒 Your cart",
     cartEmpty: "Your cart is empty.",
     total: "Total",
+    subtotal: "Subtotal",
+    discount: "Discount",
+    delivery: "Delivery",
+    free: "Free",
+    choose: "👇 Choose {name}:",
+    options: "Options",
+    promo: "🏷 Promo code",
+    removePromo: "✖️ Remove code {code}",
+    askPromo: "🏷 Type your promo code:",
+    promoApplied: "✅ Code {code} applied: −{amount}",
+    promoMin: "ℹ️ Code {code} works on orders of {min} or more. Add a little more to your cart to use it.",
+    promoBad: "❌ Sorry, this code is not valid.",
+    askZone: "🚚 Where should we deliver?",
+    freeOver: "🎁 Free delivery for orders of {min} or more",
     checkout: "✅ Checkout · {total}",
     clear: "🗑 Empty cart",
     menu: "⬅️ Products",
@@ -131,6 +291,20 @@ export const SHOP_TEXT = {
     cartTitle: "🛒 កន្ត្រករបស់អ្នក",
     cartEmpty: "កន្ត្រករបស់អ្នកទទេ។",
     total: "សរុប",
+    subtotal: "សរុបទំនិញ",
+    discount: "បញ្ចុះតម្លៃ",
+    delivery: "ដឹកជញ្ជូន",
+    free: "ឥតគិតថ្លៃ",
+    choose: "👇 ជ្រើស{name}៖",
+    options: "ជម្រើស",
+    promo: "🏷 កូដបញ្ចុះតម្លៃ",
+    removePromo: "✖️ ដកកូដ {code}",
+    askPromo: "🏷 វាយកូដបញ្ចុះតម្លៃរបស់អ្នក៖",
+    promoApplied: "✅ បានប្រើកូដ {code}៖ −{amount}",
+    promoMin: "ℹ️ កូដ {code} ប្រើបានពេលទិញចាប់ពី {min} ឡើងទៅ។ បន្ថែមទំនិញបន្តិចទៀតដើម្បីប្រើវា។",
+    promoBad: "❌ សូមទោស កូដនេះមិនត្រឹមត្រូវទេ។",
+    askZone: "🚚 តើត្រូវដឹកទៅតំបន់ណា?",
+    freeOver: "🎁 ដឹកឥតគិតថ្លៃ ពេលទិញចាប់ពី {min} ឡើងទៅ",
     checkout: "✅ បញ្ជាទិញ · {total}",
     clear: "🗑 សម្អាតកន្ត្រក",
     menu: "⬅️ ផលិតផល",

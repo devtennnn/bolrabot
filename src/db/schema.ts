@@ -86,6 +86,8 @@ export const botChats = pgTable(
     state: jsonb("state").$type<ChatState>(),
     /** Shop: product id → quantity in this customer's cart. */
     cart: jsonb("cart").$type<Cart>(),
+    /** Shop: the promo code this customer applied to their cart. */
+    coupon: text("coupon"),
     firstSeen: ts("first_seen").notNull().defaultNow(),
     lastSeen: ts("last_seen").notNull().defaultNow(),
   },
@@ -93,10 +95,12 @@ export const botChats = pgTable(
 );
 
 export type LeadAnswer = { q: string; a: string };
+/** Shop: cart line → quantity. A line is a product id, or "<product id>~<choice per option group>" (e.g. "…~10"). */
 export type Cart = Record<string, number>;
 export type ChatState =
   | { form: "lead"; step: number; answers: LeadAnswer[]; at: number }
-  | { form: "checkout"; step: "phone" | "address" | "pay"; phone?: string; address?: string; at: number }
+  | { form: "checkout"; step: "phone" | "address" | "zone" | "pay"; phone?: string; address?: string; zone?: number; at: number }
+  | { form: "coupon"; at: number }
   | { form: "receipt"; orderId: string; at: number };
 
 /** Answers collected by the Lead Form feature. */
@@ -214,6 +218,8 @@ export const products = pgTable(
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    /** Choices the customer picks when adding it, such as size or sugar level. */
+    options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
     imageId: uuid("image_id").references(() => images.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -221,7 +227,12 @@ export const products = pgTable(
   (t) => [index("products_bot").on(t.botId, t.createdAt)],
 );
 
-export type OrderItem = { id: string; name: string; price: string; qty: number };
+/** An option group of a product: "Size" with "S", "M", "L +1" (the extra is added to the product's price). */
+export type ProductOption = { name: string; choices: { label: string; extra: string }[] };
+/** price is the unit price including the chosen options; options lists the chosen labels ("M, 50%"). */
+export type OrderItem = { id: string; name: string; price: string; qty: number; options?: string };
+/** How an order's total was made, when it has more than its items. Amounts like "2.50". */
+export type OrderExtras = { subtotal: string; delivery?: { zone: string; fee: string }; discount?: { code: string; amount: string } };
 export const ORDER_STATUSES = ["new", "awaiting_payment", "verifying", "confirmed", "done", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -239,6 +250,7 @@ export const orders = pgTable(
     address: text("address").notNull().default(""),
     items: jsonb("items").$type<OrderItem[]>().notNull(),
     total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    extras: jsonb("extras").$type<OrderExtras>(),
     currency: text("currency").notNull(),
     payment: text("payment", { enum: ["khqr", "cod"] }).notNull(),
     status: text("status", { enum: ORDER_STATUSES }).notNull(),
