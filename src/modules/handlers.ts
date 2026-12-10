@@ -1,12 +1,12 @@
 import "server-only";
-import { and, asc, desc, eq, gt, max } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, max, sql, TransactionRollbackError } from "drizzle-orm";
 import { db } from "@/db";
 import { botChats, images, leads, orders, products, supportMessages, type Cart, type ChatState, type LeadAnswer, type Order, type ProductOption } from "@/db/schema";
 import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/lib/orders";
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
 import {
-  cartCount, cartItems, choicesText, cleanCart, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
+  cartCount, cartItems, categoriesOf, choicesText, cleanCart, productQty, qtyByProduct, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
   type Coupon, type Currency, type ShopText, type Zone,
 } from "./shop";
 import { fillVariables, type Config } from "./types";
@@ -455,11 +455,11 @@ export async function ownerReply({ update, api, bot }: Pick<Ctx, "update" | "api
 const CHECKOUT_TTL_MS = 60 * 60 * 1000;
 const RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
 
-type ShopProduct = { id: string; name: string; description: string; price: string; options: ProductOption[]; imageId: string | null };
+type ShopProduct = { id: string; name: string; description: string; price: string; options: ProductOption[]; category: string; stock: number | null; imageId: string | null };
 
 const loadProducts = (botId: string): Promise<ShopProduct[]> =>
   db
-    .select({ id: products.id, name: products.name, description: products.description, price: products.price, options: products.options, imageId: products.imageId })
+    .select({ id: products.id, name: products.name, description: products.description, price: products.price, options: products.options, category: products.category, stock: products.stock, imageId: products.imageId })
     .from(products)
     .where(and(eq(products.botId, botId), eq(products.active, true)))
     .orderBy(asc(products.createdAt));
@@ -482,12 +482,36 @@ const saveCouponCode = (botId: string, chatId: number, coupon: string | null) =>
 
 type View = { text: string; reply_markup: { inline_keyboard: InlineButton[][] } };
 
-function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText, cur: Currency): View {
+/**
+ * The product list. When products have categories, the first view lists the categories and `group` (an index into
+ * them) lists one category's products.
+ */
+function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText, cur: Currency, group?: number): View {
   if (!list.length) return { text: L.empty, reply_markup: { inline_keyboard: [] } };
-  const kb: InlineButton[][] = list.map((p) => [{ text: `${p.name} · ${money(p.price, cur)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
+  const cats = categoriesOf(list);
   const n = cartCount(cart);
-  if (n) kb.push([{ text: fill(L.cart, { n }), callback_data: "s:c" }]);
-  return { text: intro.trim() || "🛍", reply_markup: { inline_keyboard: kb } };
+  const cartRow: InlineButton[][] = n ? [[{ text: fill(L.cart, { n }), callback_data: "s:c" }]] : [];
+  const head = intro.trim() || "🛍";
+  if (cats.length && (group === undefined || !(group >= 0 && group < cats.length))) {
+    const kb = cats.map((c, i) => [{ text: `${c || L.other} (${list.filter((p) => p.category.trim() === c).length})`.slice(0, 64), callback_data: `s:g:${i}` }]);
+    return { text: `${head}\n\n${L.categories}`, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
+  }
+  const shown = cats.length ? list.filter((p) => p.category.trim() === cats[group!]) : list;
+  const kb: InlineButton[][] = shown.map((p) => [{ text: `${p.name} · ${p.stock === 0 ? L.soldOutTag : money(p.price, cur)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
+  if (cats.length) kb.push([{ text: L.backCategories, callback_data: "s:l" }]);
+  return { text: cats.length ? `📂 ${cats[group!] || L.other}` : head, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
+}
+
+/** Where a product's "back" button goes: its category when the shop has categories, else the product list. */
+function backOf(list: ShopProduct[], p: ShopProduct) {
+  const i = categoriesOf(list).indexOf(p.category.trim());
+  return i >= 0 ? `s:g:${i}` : "s:l";
+}
+
+/** Whether one more of a product fits its stock; the notice to show when it does not. */
+function stockNotice(p: ShopProduct, cart: Cart, L: ShopText): string | null {
+  if (p.stock === null || productQty(cart, p.id) < p.stock) return null;
+  return p.stock === 0 ? L.soldOut : fill(L.onlyLeft, { n: p.stock });
 }
 
 /** Promo codes and delivery settings the cart and checkout need. */
@@ -527,12 +551,12 @@ function pickerKeyboard(p: ShopProduct, sel: string, L: ShopText, cur: Currency)
   return { inline_keyboard: rows };
 }
 
-const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText) => {
+const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText, back = "s:l") => {
   const n = cartCount(cart);
   return {
     inline_keyboard: [
-      [{ text: L.addToCart, callback_data: `s:a:${p.id}` }],
-      [{ text: L.menu, callback_data: "s:l" }, ...(n ? [{ text: fill(L.cart, { n }), callback_data: "s:c" }] : [])],
+      [p.stock === 0 ? { text: L.soldOut, callback_data: "s:n" } : { text: L.addToCart, callback_data: `s:a:${p.id}` }],
+      [{ text: L.menu, callback_data: back }, ...(n ? [{ text: fill(L.cart, { n }), callback_data: "s:c" }] : [])],
     ],
   };
 };
@@ -608,13 +632,48 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       payment: method,
       status: method === "khqr" ? ("awaiting_payment" as const) : ("new" as const),
     };
-    let order: Order | undefined;
-    for (let attempt = 0; !order && attempt < 3; attempt++) {
-      const [last] = await db.select({ n: max(orders.number) }).from(orders).where(eq(orders.botId, bot.id));
-      // Two orders at the same moment may pick the same number: the unique index refuses one, which then retries.
-      [order] = await db.insert(orders).values({ ...values, number: (last?.n ?? 0) + 1 }).onConflictDoNothing().returning();
+    // Take the items from stock and save the order together: if one product no longer has enough, nothing changes.
+    const counted = [...qtyByProduct(items)].filter(([pid]) => list.find((p) => p.id === pid)?.stock !== null);
+    const result = await db.transaction(async (tx) => {
+      const soldOut: string[] = [];
+      for (const [pid, qty] of counted) {
+        const [left] = await tx
+          .update(products)
+          .set({ stock: sql`${products.stock} - ${qty}` })
+          .where(and(eq(products.id, pid), eq(products.botId, bot.id), gte(products.stock, qty)))
+          .returning({ stock: products.stock, name: products.name });
+        if (!left) {
+          tx.rollback();
+          return null;
+        }
+        if (left.stock === 0) soldOut.push(left.name);
+      }
+      let order: Order | undefined;
+      for (let attempt = 0; !order && attempt < 3; attempt++) {
+        const [last] = await tx.select({ n: max(orders.number) }).from(orders).where(eq(orders.botId, bot.id));
+        // Two orders at the same moment may pick the same number: the unique index refuses one, which then retries.
+        [order] = await tx.insert(orders).values({ ...values, stockTaken: counted.length > 0, number: (last?.n ?? 0) + 1 }).onConflictDoNothing().returning();
+      }
+      if (!order) throw new Error("could not number the order");
+      return { order, soldOut };
+    }).catch((e) => {
+      if (e instanceof TransactionRollbackError) return null;
+      throw e;
+    });
+    if (!result) {
+      // Someone else bought the last ones meanwhile: say what is left and let the customer change the cart.
+      const fresh = await loadProducts(bot.id);
+      const short = counted.map(([pid, qty]) => ({ p: fresh.find((x) => x.id === pid), qty })).find(({ p, qty }) => !p || (p.stock ?? 0) < qty);
+      await saveState(bot.id, chatId, null);
+      await api("sendMessage", {
+        chat_id: chatId,
+        text: fill(L.stockChanged, { n: Math.max(0, short?.p?.stock ?? 0), name: short?.p?.name ?? items[0].name }),
+        reply_markup: restingKeyboard(enabled),
+      });
+      await api("sendMessage", { chat_id: chatId, ...cartView(fresh, await loadCart(bot.id, chatId, fresh), L, cur, await extrasFor(chatId)) });
+      return;
     }
-    if (!order) throw new Error("could not number the order");
+    const { order, soldOut } = result;
     await saveCart(bot.id, chatId, null);
     await saveState(bot.id, chatId, method === "khqr" ? { form: "receipt", orderId: order.id, at: Date.now() } : null);
 
@@ -624,6 +683,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         return null;
       });
       if (sent?.message_id) await db.update(orders).set({ ownerMessageId: sent.message_id }).where(eq(orders.id, order.id));
+      for (const name of soldOut) await api("sendMessage", { chat_id: bot.notifyChatId, text: fill(L.owner.soldOut, { name }) }).catch(() => {});
     }
     const total = money(order.total, cur);
     if (method === "khqr" && qrId) await sendImage(api, chatId, qrId, { caption: fill(L.khqrCaption, { n: order.number, total }) });
@@ -706,9 +766,10 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
     const product = arg ? list.find((p) => p.id === arg) : undefined;
 
     switch (op) {
-      case "l": {
+      case "l":
+      case "g": {
         if (msg.text === undefined) await api("deleteMessage", { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
-        await show(q, catalogView(list, cart, intro, L, cur));
+        await show(q, catalogView(list, cart, intro, L, cur, op === "g" ? Number(arg) : undefined));
         return true;
       }
       case "v": {
@@ -717,16 +778,22 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
           return true;
         }
         const opts = product.options.map((g) => `${g.name}: ${choicesText(g.choices)}`).join("\n");
-        const caption = `${product.name}\n${money(product.price, cur)}${product.description ? "\n\n" + product.description : ""}${opts ? "\n\n" + opts : ""}`;
+        const left = product.stock === 0 ? `\n${L.soldOut}` : product.stock !== null && product.stock <= 5 ? `\n⏳ ${fill(L.onlyLeft, { n: product.stock })}` : "";
+        const caption = `${product.name}\n${money(product.price, cur)}${left}${product.description ? "\n\n" + product.description : ""}${opts ? "\n\n" + opts : ""}`;
         const sent = product.imageId
-          ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L) }).catch(() => null)
+          ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => null)
           : null;
-        if (!sent) await show(q, { text: caption, reply_markup: productKeyboard(product, cart, L) });
+        if (!sent) await show(q, { text: caption, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) });
         return true;
       }
       case "a": {
         if (!product) {
           await api("answerCallbackQuery", { callback_query_id: q.id, text: L.unavailable });
+          return true;
+        }
+        const full = stockNotice(product, cart, L);
+        if (full) {
+          await api("answerCallbackQuery", { callback_query_id: q.id, text: full });
           return true;
         }
         const sel = (id ?? "").replace(/\D/g, "");
@@ -744,18 +811,21 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         cart[key] = Math.min(99, (cart[key] ?? 0) + 1);
         await saveCart(bot.id, chatId, cart);
         await api("answerCallbackQuery", { callback_query_id: q.id, text: `${L.added} · ${fill(L.cart, { n: cartCount(cart) })}` });
-        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L) }).catch(() => {});
+        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => {});
         return true;
       }
       case "b": {
-        if (product) await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L) }).catch(() => {});
+        if (product) await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => {});
         return true;
       }
       case "+":
       case "-": {
         // arg is the cart line ("<product id>~<choices>").
         // ➕ also works on a line just removed (its button may still be on screen), if it still matches a product.
-        if (arg && (cart[arg] || (op === "+" && cleanCart({ [arg]: 1 }, list)[arg]))) {
+        const lineProduct = arg ? list.find((p) => p.id === arg.split("~")[0]) : undefined;
+        if (op === "+" && lineProduct && stockNotice(lineProduct, cart, L)) {
+          await api("answerCallbackQuery", { callback_query_id: q.id, text: stockNotice(lineProduct, cart, L)! }).catch(() => {});
+        } else if (arg && (cart[arg] || (op === "+" && cleanCart({ [arg]: 1 }, list)[arg]))) {
           const qty = (cart[arg] ?? 0) + (op === "+" ? 1 : -1);
           if (qty > 0) cart[arg] = Math.min(99, qty);
           else delete cart[arg];

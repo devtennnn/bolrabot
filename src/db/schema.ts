@@ -220,6 +220,10 @@ export const products = pgTable(
     price: numeric("price", { precision: 12, scale: 2 }).notNull(),
     /** Choices the customer picks when adding it, such as size or sugar level. */
     options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
+    /** Groups products in the bot's shop ("Drinks", "Pastries"). Empty: no group. */
+    category: text("category").notNull().default(""),
+    /** How many are left; null when the owner does not count stock. */
+    stock: integer("stock"),
     imageId: uuid("image_id").references(() => images.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -251,6 +255,8 @@ export const orders = pgTable(
     items: jsonb("items").$type<OrderItem[]>().notNull(),
     total: numeric("total", { precision: 12, scale: 2 }).notNull(),
     extras: jsonb("extras").$type<OrderExtras>(),
+    /** Whether placing the order took its items from stock (given back if it is cancelled). */
+    stockTaken: boolean("stock_taken").notNull().default(false),
     currency: text("currency").notNull(),
     payment: text("payment", { enum: ["khqr", "cod"] }).notNull(),
     status: text("status", { enum: ORDER_STATUSES }).notNull(),
