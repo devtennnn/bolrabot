@@ -301,6 +301,17 @@ export const loginRequests = pgTable("login_requests", {
 });
 export type LoginRequest = typeof loginRequests.$inferSelect;
 
+/** One failed sign-in or one sign-up, keyed by "signin:email:<email>", "signin:ip:<ip>" or "signup:ip:<ip>". Used to slow down guessing. */
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    key: text("key").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("auth_attempts_key_idx").on(t.key, t.createdAt)],
+);
+
 /**
  * Messages between a KHGRAM customer and KHGRAM support (the platform's own help desk, not a bot's live chat).
  * Customers write from the Help page or to the sign-in bot; admins answer by replying in Telegram or on /admin/support.

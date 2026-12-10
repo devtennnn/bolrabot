@@ -157,6 +157,7 @@ const en = {
       exists: "An account with this email already exists. Sign in instead.",
       missing: "Please enter your email and password.",
       wrong: "Wrong email or password.",
+      tooMany: "Too many attempts. Please wait 15 minutes and try again.",
       suspended: "This account has been suspended. Please contact support.",
     },
   },
