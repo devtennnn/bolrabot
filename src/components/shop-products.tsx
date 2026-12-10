@@ -5,13 +5,33 @@ import { deleteProduct, saveProduct, setProductActive } from "@/app/actions/shop
 import { f } from "@/i18n";
 import { useT } from "@/i18n/client";
 import type { ProductOption } from "@/db/schema";
-import { choicesText, MAX_OPTION_GROUPS, money, type Currency } from "@/modules/shop";
+import { choicesText, MAX_CHOICES, MAX_OPTION_GROUPS, money, parseAmount, parseChoices, type Currency } from "@/modules/shop";
 import { ActionSwitch } from "./controls";
 import { resizeImage } from "./resize-image";
 import { Button, Card, Input, Label, Textarea } from "./ui";
 
 export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; category: string; stock: number | null; imageId: string | null; active: boolean };
-type OptionDraft = { name: string; choices: string };
+type Choice = ProductOption["choices"][number];
+type OptionDraft = { name: string; choices: Choice[]; label: string; extra: string };
+
+/** The choices typed in the "add" row: "M" with "+0.5", or several pasted at once ("S, M, L +1"). Null when the extra price is not a number. */
+function typedChoices(o: OptionDraft): Choice[] | null {
+  const extraText = o.extra.trim().replace(/^\+/, "");
+  const extra = extraText ? parseAmount(extraText) : "0.00";
+  if (extra === null) return null;
+  return parseChoices(o.label).map((c) => (c.extra === "0.00" ? { ...c, extra } : c));
+}
+
+/** Adds what was typed to the group's choices, skipping labels it already has. */
+function commitTyped(o: OptionDraft): OptionDraft | null {
+  const typed = typedChoices(o);
+  if (typed === null) return null;
+  const have = new Set(o.choices.map((c) => c.label.toLowerCase()));
+  const fresh = typed.filter((c) => !have.has(c.label.toLowerCase()) && have.add(c.label.toLowerCase()));
+  return { ...o, choices: [...o.choices, ...fresh].slice(0, MAX_CHOICES), label: "", extra: "" };
+}
+
+const showExtra = (extra: string) => (Number(extra) > 0 ? String(Number(extra)) : "");
 type Draft = { id?: string; name: string; description: string; price: string; options: OptionDraft[]; category: string; stock: string; preview: string | null; image?: string | null };
 
 const blank: Draft = { name: "", description: "", price: "", options: [], category: "", stock: "", preview: null };
@@ -24,6 +44,13 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
   const [pending, start] = useTransition();
   const file = useRef<HTMLInputElement>(null);
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
+  const P = S.presets;
+  const presets: [string, string, string[]][] = [
+    [P.size, P.size, ["S", "M", "L", "XL"]],
+    [P.colour, P.colour, []],
+    [P.sugar, P.sugar, ["100%", "70%", "50%", "0%"]],
+    [P.other, "", []],
+  ];
 
   const open = (d: Draft) => {
     setError(null);
@@ -36,8 +63,16 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
       onSubmit={(e) => {
         e.preventDefault();
         setError(null);
+        const options: { name: string; choices: Choice[] }[] = [];
+        for (const o of draft.options) {
+          const done = commitTyped(o);
+          if (!done) return setError(S.errors.optionExtra);
+          if (!done.name.trim() && !done.choices.length) continue;
+          if (!done.name.trim() || !done.choices.length) return setError(S.errors.option);
+          options.push({ name: done.name, choices: done.choices });
+        }
         start(async () => {
-          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options: draft.options, category: draft.category, stock: draft.stock });
+          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options, category: draft.category, stock: draft.stock });
           if (r.ok) setDraft(null);
           else setError(r.error ?? null);
         });
@@ -125,23 +160,98 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
       <div>
         <Label>{S.options}</Label>
         <p className="mb-2 text-xs text-slate-500">{S.optionsHelp}</p>
-        <div className="space-y-2">
+        <div className="space-y-3">
           {draft.options.map((o, i) => {
-            const set = (v: Partial<OptionDraft>) => setDraft({ ...draft, options: draft.options.map((x, j) => (j === i ? { ...x, ...v } : x)) });
+            const set = (v: OptionDraft) => setDraft({ ...draft, options: draft.options.map((x, j) => (j === i ? v : x)) });
+            const add = () => {
+              if (!o.label.trim()) return;
+              const next = commitTyped(o);
+              if (!next) return setError(S.errors.optionExtra);
+              setError(null);
+              set(next);
+            };
             return (
-              <div key={i} className="flex flex-col gap-2 sm:flex-row" data-testid="option-row">
-                <Input aria-label={S.optionName} placeholder={S.optionName} value={o.name} maxLength={24} className="sm:w-44" onChange={(e) => set({ name: e.target.value })} />
-                <Input aria-label={S.optionChoices} placeholder={S.optionChoices} value={o.choices} maxLength={300} className="flex-1" onChange={(e) => set({ choices: e.target.value })} />
-                <Button type="button" variant="ghost" size="sm" aria-label={S.removeOption} onClick={() => setDraft({ ...draft, options: draft.options.filter((_, j) => j !== i) })}>
-                  <X className="size-4" />
-                </Button>
+              <div key={i} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" data-testid="option-row">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Input aria-label={S.optionName} placeholder={S.optionName} value={o.name} maxLength={24} className="font-medium" onChange={(e) => set({ ...o, name: e.target.value })} />
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" aria-label={S.removeOption} onClick={() => setDraft({ ...draft, options: draft.options.filter((_, j) => j !== i) })}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-1.5" data-testid="option-choices">
+                  {o.choices.length === 0 && <span className="text-xs text-slate-400">{S.noChoices}</span>}
+                  {o.choices.map((c, k) => (
+                    <span key={`${k}-${c.label}`} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1 text-sm text-brand-700 ring-1 ring-brand-200" data-testid="option-chip">
+                      {c.label}
+                      {showExtra(c.extra) && <span className="text-xs text-brand-500">+{showExtra(c.extra)}</span>}
+                      <button
+                        type="button"
+                        aria-label={f(S.removeChoice, { name: c.label })}
+                        className="grid size-6 place-items-center rounded-full text-brand-400 hover:bg-brand-100 hover:text-rose-600"
+                        onClick={() => set({ ...o, choices: o.choices.filter((_, m) => m !== k) })}
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                {o.choices.length < MAX_CHOICES && (
+                  <div className="flex gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Input
+                        aria-label={S.choiceLabel}
+                        placeholder={S.choiceLabel}
+                        value={o.label}
+                        maxLength={300}
+                        enterKeyHint="done"
+                        onChange={(e) => set({ ...o, label: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                          e.preventDefault();
+                          add();
+                        }}
+                      />
+                    </div>
+                    <div className="w-20 shrink-0">
+                      <Input
+                        aria-label={S.choiceExtra}
+                        placeholder={S.choiceExtra}
+                        value={o.extra}
+                        inputMode="decimal"
+                        maxLength={10}
+                        onChange={(e) => set({ ...o, extra: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          add();
+                        }}
+                      />
+                    </div>
+                    <Button type="button" variant="secondary" aria-label={S.addChoice} disabled={!o.label.trim()} onClick={add}>
+                      <Plus className="size-4" />
+                    </Button>
+                  </div>
+                )}
               </div>
             );
           })}
           {draft.options.length < MAX_OPTION_GROUPS && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setDraft({ ...draft, options: [...draft.options, { name: "", choices: "" }] })}>
-              <Plus className="size-4" /> {S.addOption}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-slate-500">{S.quickAdd}</span>
+              {presets.map(([label, name, choices]) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDraft({ ...draft, options: [...draft.options, { name, choices: choices.map((c) => ({ label: c, extra: "0.00" })), label: "", extra: "" }] })}
+                >
+                  <Plus className="size-4" /> {label}
+                </Button>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -207,7 +317,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   variant="ghost"
                   aria-label={S.edit}
                   onClick={() =>
-                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: choicesText(o.choices) })), category: p.category, stock: p.stock === null ? "" : String(p.stock), preview: p.imageId ? `/api/img/${p.imageId}` : null })
+                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: o.choices, label: "", extra: "" })), category: p.category, stock: p.stock === null ? "" : String(p.stock), preview: p.imageId ? `/api/img/${p.imageId}` : null })
                   }
                 >
                   <Pencil className="size-4" />

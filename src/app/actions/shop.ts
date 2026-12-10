@@ -42,7 +42,7 @@ function decodeImage(dataUrl: string): { mime: string; data: Buffer } | null {
 
 export async function saveProduct(
   botId: string,
-  input: { id?: string; name: string; description: string; price: string; image?: string | null; options?: { name: string; choices: string }[]; category?: string; stock?: string },
+  input: { id?: string; name: string; description: string; price: string; image?: string | null; options?: { name: string; choices: string | { label: string; extra: string }[] }[]; category?: string; stock?: string },
 ): Promise<Result> {
   const user = await requireUser();
   await ownBot(user.id, botId);
