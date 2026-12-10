@@ -6,6 +6,8 @@ import type { Dict } from "@/i18n/en";
 import { itemName, itemsTotal, money, nextActions, type Currency } from "@/modules/shop";
 import { ActionButton } from "./controls";
 import { NotifyCard } from "./notify-card";
+import { SalesReportCard } from "./sales-report";
+import type { ReportPeriod, SalesReport } from "@/modules/report";
 import { QrCard } from "./qr-card";
 import { ShopProducts, type ShopProductRow } from "./shop-products";
 import { Badge, Card } from "./ui";
@@ -31,6 +33,8 @@ export function ShopPanel({
   orders,
   orderCount,
   revenue,
+  report,
+  period,
   currency,
   command,
 }: {
@@ -44,6 +48,8 @@ export function ShopPanel({
   orders: Order[];
   orderCount: number;
   revenue: string;
+  report: SalesReport;
+  period: ReportPeriod;
   currency: Currency;
   command: string;
 }) {
@@ -62,6 +68,7 @@ export function ShopPanel({
       />
       <QrCard botId={botId} qrId={qrId} />
       <ShopProducts botId={botId} products={products} currency={currency} />
+      <SalesReportCard t={t} report={report} period={period} currency={currency} />
 
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-4">

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sum } from "drizzle-orm";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,6 +18,7 @@ import { allowsModule, planOf } from "@/lib/plans";
 import { PlanBadge, UpgradeButton } from "@/components/plan-lock";
 import { ownerConnectLink } from "@/lib/leads";
 import { normCommand } from "@/modules/handlers";
+import { isReportPeriod, periodRange, salesReport, type ReportPeriod } from "@/modules/report";
 import { getManifest } from "@/modules/manifests";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
@@ -44,7 +45,7 @@ async function loadConversations(botId: string): Promise<Conversation[]> {
   return [...byChat].map(([chatId, msgs]) => ({ chatId, name: info.get(chatId)?.title ?? "", username: info.get(chatId)?.username ?? null, messages: msgs.reverse() }));
 }
 
-async function loadShop(botId: string) {
+async function loadShop(botId: string, period: ReportPeriod) {
   const [qr] = await db.select({ id: images.id }).from(images).where(and(eq(images.botId, botId), eq(images.kind, "qr"))).orderBy(desc(images.createdAt)).limit(1);
   const list = await db
     .select({ id: products.id, name: products.name, description: products.description, price: products.price, options: products.options, category: products.category, stock: products.stock, imageId: products.imageId, active: products.active })
@@ -57,10 +58,17 @@ async function loadShop(botId: string) {
     .select({ total: sum(orders.total) })
     .from(orders)
     .where(and(eq(orders.botId, botId), inArray(orders.status, ["confirmed", "done"])));
-  return { qrId: qr?.id ?? null, products: list, orders: latest, orderCount: n, revenue: total ?? "0" };
+  const { from, days } = periodRange(period);
+  const inPeriod = await db
+    .select({ total: orders.total, status: orders.status, items: orders.items, payment: orders.payment, createdAt: orders.createdAt })
+    .from(orders)
+    .where(and(eq(orders.botId, botId), gte(orders.createdAt, from)))
+    .limit(10000);
+  const report = salesReport(inPeriod, days);
+  return { qrId: qr?.id ?? null, products: list, orders: latest, orderCount: n, revenue: total ?? "0", report, period };
 }
 
-export default async function ModulePage({ params }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
+export default async function ModulePage({ params, searchParams }: PageProps<"/dashboard/bots/[id]/modules/[moduleId]">) {
   const user = await requireUser();
   const { t, locale } = await getT();
   const { id, moduleId } = await params;
@@ -102,7 +110,8 @@ export default async function ModulePage({ params }: PageProps<"/dashboard/bots/
     : [{ n: 0 }];
   const isLeads = m.panel === "leads";
   const [leadTotal] = isLeads ? await db.select({ n: count() }).from(leads).where(eq(leads.botId, bot.id)) : [{ n: 0 }];
-  const shopData = m.panel === "shop" ? await loadShop(bot.id) : null;
+  const r = (await searchParams).r;
+  const shopData = m.panel === "shop" ? await loadShop(bot.id, isReportPeriod(r) ? r : "7d") : null;
   const conversations = m.panel === "inbox" ? await loadConversations(bot.id) : [];
   const latestLeads = isLeads ? await db.select().from(leads).where(eq(leads.botId, bot.id)).orderBy(desc(leads.createdAt)).limit(50) : [];
 
