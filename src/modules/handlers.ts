@@ -6,7 +6,7 @@ import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/li
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
 import {
-  cartCount, cartItems, categoriesOf, choicesText, cleanCart, productQty, qtyByProduct, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
+  cartCount, cartItems, categoriesOf, choiceLabel, cleanCart, optionLines, priceLabel, productQty, qtyByProduct, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
   type Coupon, type Currency, type ShopText, type Zone,
 } from "./shop";
 import { fillVariables, type Config } from "./types";
@@ -497,7 +497,7 @@ function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText
     return { text: `${head}\n\n${L.categories}`, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
   }
   const shown = cats.length ? list.filter((p) => p.category.trim() === cats[group!]) : list;
-  const kb: InlineButton[][] = shown.map((p) => [{ text: `${p.name} · ${p.stock === 0 ? L.soldOutTag : money(p.price, cur)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
+  const kb: InlineButton[][] = shown.map((p) => [{ text: `${p.name} · ${p.stock === 0 ? L.soldOutTag : priceLabel(p, cur, L.from)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
   if (cats.length) kb.push([{ text: L.backCategories, callback_data: "s:l" }]);
   return { text: cats.length ? `📂 ${cats[group!] || L.other}` : head, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
 }
@@ -538,27 +538,35 @@ function cartView(list: ShopProduct[], cart: Cart, L: ShopText, cur: Currency, x
   return { text, reply_markup: { inline_keyboard: kb } };
 }
 
-/** The choices of the next option group of a product, as buttons that replace the product's own. */
-function pickerKeyboard(p: ShopProduct, sel: string, L: ShopText, cur: Currency) {
-  const group = p.options[sel.length];
-  const buttons = group.choices.map((c, i) => ({
-    text: `${c.label}${Number(c.extra) > 0 ? ` +${money(c.extra, cur)}` : ""}`.slice(0, 40),
-    callback_data: `s:a:${p.id}:${sel}${i}`,
-  }));
-  const rows: InlineButton[][] = [[{ text: fill(L.choose, { name: group.name }), callback_data: "s:n" }]];
+/** Buttons for the choices of one option group, two per row: "S · 5,000៛", "M · 7,000៛". */
+function choiceRows(p: ShopProduct, sel: string, cur: Currency): InlineButton[][] {
+  const g = sel.length;
+  const buttons = p.options[g].choices.map((c, i) => ({ text: choiceLabel(p, g, c, cur).slice(0, 40), callback_data: `s:a:${p.id}:${sel}${i}` }));
+  const rows: InlineButton[][] = [];
   for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
-  rows.push([{ text: "⬅️", callback_data: `s:b:${p.id}` }]);
-  return { inline_keyboard: rows };
+  return rows;
 }
 
-const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText, back = "s:l") => {
+/** After the first choice: what was picked so far, the next option's choices, and a way back. */
+function pickerKeyboard(p: ShopProduct, sel: string, L: ShopText, cur: Currency) {
+  const picked = [...sel].map((d, g) => p.options[g].choices[Number(d)]?.label ?? "").join(", ");
+  const head = fill(L.picked, { choices: picked, name: p.options[sel.length].name });
+  return { inline_keyboard: [[{ text: head.slice(0, 64), callback_data: "s:n" }], ...choiceRows(p, sel, cur), [{ text: "⬅️", callback_data: `s:b:${p.id}` }]] };
+}
+
+/**
+ * The buttons under a product. A product with options shows its first option's choices right away (one tap to add
+ * a size); `added` names what was just put in the cart, as a button to the cart.
+ */
+const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText, cur: Currency, back = "s:l", added?: string) => {
   const n = cartCount(cart);
-  return {
-    inline_keyboard: [
-      [p.stock === 0 ? { text: L.soldOut, callback_data: "s:n" } : { text: L.addToCart, callback_data: `s:a:${p.id}` }],
-      [{ text: L.menu, callback_data: back }, ...(n ? [{ text: fill(L.cart, { n }), callback_data: "s:c" }] : [])],
-    ],
-  };
+  const rows: InlineButton[][] = [];
+  if (added) rows.push([{ text: fill(L.addedItem, { item: added }).slice(0, 64), callback_data: "s:c" }]);
+  if (p.stock === 0) rows.push([{ text: L.soldOut, callback_data: "s:n" }]);
+  else if (p.options.length) rows.push([{ text: fill(L.choose, { name: p.options[0].name }).slice(0, 64), callback_data: "s:n" }], ...choiceRows(p, "", cur));
+  else rows.push([{ text: L.addToCart, callback_data: `s:a:${p.id}` }]);
+  rows.push([{ text: L.menu, callback_data: back }, ...(n ? [{ text: fill(L.cart, { n }), callback_data: "s:c" }] : [])]);
+  return { inline_keyboard: rows };
 };
 
 const phoneKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.phoneButton, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true });
@@ -777,13 +785,13 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
           await show(q, catalogView(list, cart, intro, L, cur));
           return true;
         }
-        const opts = product.options.map((g) => `${g.name}: ${choicesText(g.choices)}`).join("\n");
+        const opts = optionLines(product, cur).join("\n");
         const left = product.stock === 0 ? `\n${L.soldOut}` : product.stock !== null && product.stock <= 5 ? `\n⏳ ${fill(L.onlyLeft, { n: product.stock })}` : "";
-        const caption = `${product.name}\n${money(product.price, cur)}${left}${product.description ? "\n\n" + product.description : ""}${opts ? "\n\n" + opts : ""}`;
+        const caption = `${product.name}\n${priceLabel(product, cur, L.from)}${left}${product.description ? "\n\n" + product.description : ""}${opts ? "\n\n" + opts : ""}`;
         const sent = product.imageId
-          ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => null)
+          ? await sendImage(api, chatId, product.imageId, { caption: caption.slice(0, 1024), reply_markup: productKeyboard(product, cart, L, cur, backOf(list, product)) }).catch(() => null)
           : null;
-        if (!sent) await show(q, { text: caption, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) });
+        if (!sent) await show(q, { text: caption, reply_markup: productKeyboard(product, cart, L, cur, backOf(list, product)) });
         return true;
       }
       case "a": {
@@ -800,7 +808,8 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         if (sel.length < product.options.length) {
           // Pick the options first, one group at a time, on the product's own message.
           await api("answerCallbackQuery", { callback_query_id: q.id });
-          await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: pickerKeyboard(product, sel, L, cur) }).catch(() => {});
+          const markup = sel ? pickerKeyboard(product, sel, L, cur) : productKeyboard(product, cart, L, cur, backOf(list, product));
+          await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: markup }).catch(() => {});
           return true;
         }
         const key = lineKey(product.id, sel.slice(0, product.options.length));
@@ -811,11 +820,13 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
         cart[key] = Math.min(99, (cart[key] ?? 0) + 1);
         await saveCart(bot.id, chatId, cart);
         await api("answerCallbackQuery", { callback_query_id: q.id, text: `${L.added} · ${fill(L.cart, { n: cartCount(cart) })}` });
-        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => {});
+        const picked = [...sel.slice(0, product.options.length)].map((d, g) => product.options[g].choices[Number(d)].label).join(", ");
+        const added = picked ? `${product.name} (${picked})` : product.name;
+        await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, cur, backOf(list, product), added) }).catch(() => {});
         return true;
       }
       case "b": {
-        if (product) await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, backOf(list, product)) }).catch(() => {});
+        if (product) await api("editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: productKeyboard(product, cart, L, cur, backOf(list, product)) }).catch(() => {});
         return true;
       }
       case "+":

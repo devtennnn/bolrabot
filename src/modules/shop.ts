@@ -52,6 +52,104 @@ export function parseChoices(text: string): ProductOption["choices"] {
 export const choicesText = (choices: ProductOption["choices"]) =>
   choices.map((c) => (Number(c.extra) > 0 ? `${c.label} +${Number(c.extra)}` : c.label)).join(", ");
 
+/**
+ * Splits what the owner typed into choice labels: "S, M, L", "S/M/L", or "S M L" when every word is short, like a
+ * size or a percentage ("100% 50%"). Longer words separated by spaces ("Light blue") stay one choice.
+ */
+export function splitChoiceLabels(text: string): string[] {
+  const s = String(text ?? "").trim();
+  let parts = s.split(/[,،;|/\n]+/);
+  if (parts.length === 1) {
+    const words = s.split(/\s+/);
+    if (words.length > 1 && words.every((w) => /^[A-Za-z0-9០-៩.%]{1,4}$/.test(w))) parts = words;
+  }
+  return parts.map((x) => x.trim().slice(0, 24)).filter(Boolean);
+}
+
+type Priced = { price: string; options?: ProductOption[] | null };
+const minExtra = (g: ProductOption) => Math.min(...g.choices.map((c) => toCents(c.extra)));
+
+/** Whether some choice changes the price (then the product sells "from" its lowest price). */
+export const hasPricedChoices = (p: Priced) => (p.options ?? []).some((g) => g.choices.some((c) => toCents(c.extra) > 0));
+
+/** The lowest price a product sells for: its price with the cheapest choice of each option. */
+export const lowestPrice = (p: Priced) => fromCents(toCents(p.price) + (p.options ?? []).reduce((sum, g) => sum + minExtra(g), 0));
+
+/** "5,000៛", or "from 5,000៛" when choices change the price. */
+export const priceLabel = (p: Priced, cur: Currency, from: string) =>
+  hasPricedChoices(p) ? fill(from, { price: money(lowestPrice(p), cur) }) : money(p.price, cur);
+
+/**
+ * A choice as a customer sees it. In the first option the full price is shown ("M · 7,000៛") when its choices differ
+ * in price; in a later one only what it adds ("Large +500៛").
+ */
+export function choiceLabel(p: Priced, group: number, choice: ProductOption["choices"][number], cur: Currency) {
+  const groups = p.options ?? [];
+  if (group === 0 && groups[0]?.choices.some((c) => toCents(c.extra) > 0)) {
+    const rest = groups.slice(1).reduce((sum, g) => sum + minExtra(g), 0);
+    return `${choice.label} · ${money(fromCents(toCents(p.price) + toCents(choice.extra) + rest), cur)}`;
+  }
+  return toCents(choice.extra) > 0 ? `${choice.label} +${money(choice.extra, cur)}` : choice.label;
+}
+
+/** One line per option, for the product card and the owner's list: "Size: S · 5,000៛, M · 7,000៛". */
+export const optionLines = (p: Priced, cur: Currency) =>
+  (p.options ?? []).map((g, i) => `${g.name}: ${g.choices.map((c) => choiceLabel(p, i, c, cur)).join(", ")}`);
+
+/** An option as the product form edits it: rows of a choice and a price. */
+export type OptionForm = { name: string; rows: { label: string; price: string }[] };
+export type OptionFormError = "price" | "option" | "optionName" | "optionPrice";
+
+const plain = (amount: string) => String(Number(amount));
+
+/**
+ * Reads the product form into a price and options. In the first option each row may carry the choice's full price
+ * (blank: the product's price); the product's price becomes the cheapest of them and the others become extras. In a
+ * later option a row's price is what it adds. "S M L" typed in one row becomes three choices.
+ */
+export function optionsFromForm(price: string, groups: OptionForm[]): { price: string; options: ProductOption[] } | { error: OptionFormError } {
+  const kept: { name: string; rows: { label: string; amount: string | null }[] }[] = [];
+  for (const g of groups.slice(0, MAX_OPTION_GROUPS)) {
+    const seen = new Set<string>();
+    const rows = g.rows
+      .flatMap((r) => splitChoiceLabels(r.label).map((label) => ({ label, price: r.price.trim().replace(/^\+/, "") })))
+      .filter((r) => !seen.has(r.label.toLowerCase()) && seen.add(r.label.toLowerCase()))
+      .slice(0, MAX_CHOICES);
+    const name = g.name.trim().slice(0, 24);
+    if (!name && !rows.length) continue;
+    if (!name || !rows.length) return { error: "option" };
+    if (parseAmount(name) !== null) return { error: "optionName" };
+    const parsed = rows.map((r) => ({ label: r.label, amount: r.price ? parseAmount(r.price) : null }));
+    if (rows.some((r, i) => r.price && parsed[i].amount === null)) return { error: "optionPrice" };
+    kept.push({ name, rows: parsed });
+  }
+  const typed = parsePrice(price);
+  let base = typed === null ? null : toCents(typed);
+  const options: ProductOption[] = kept.map((g, i) => {
+    if (i > 0 || !g.rows.some((r) => r.amount !== null)) return { name: g.name, choices: g.rows.map((r) => ({ label: r.label, extra: r.amount && i > 0 ? r.amount : "0.00" })) };
+    const full = g.rows.map((r) => (r.amount !== null ? toCents(r.amount) : base));
+    if (full.some((c) => c === null || c <= 0)) return { name: "", choices: [] };
+    base = Math.min(...(full as number[]));
+    return { name: g.name, choices: g.rows.map((r, k) => ({ label: r.label, extra: fromCents(full[k]! - base!) })) };
+  });
+  if (base === null || base <= 0 || options.some((o) => !o.name)) return { error: "price" };
+  return { price: fromCents(base), options };
+}
+
+/** A product's options back into form rows: full prices in the first option when they differ, extras in later ones. */
+export function optionsToForm(price: string, options: ProductOption[]): OptionForm[] {
+  return options.map((g, i) => {
+    const priced = i === 0 && g.choices.some((c) => toCents(c.extra) > 0);
+    return {
+      name: g.name,
+      rows: g.choices.map((c) => ({
+        label: c.label,
+        price: priced ? plain(fromCents(toCents(price) + toCents(c.extra))) : i > 0 && toCents(c.extra) > 0 ? plain(c.extra) : "",
+      })),
+    };
+  });
+}
+
 /** Option groups sent from the browser ({ name, choices: "S, M, L +1" }), cleaned. Groups without a name or choices are dropped. */
 export function sanitizeOptions(raw: unknown): ProductOption[] {
   return (Array.isArray(raw) ? raw : [])
@@ -256,6 +354,9 @@ export const SHOP_TEXT = {
     delivery: "Delivery",
     free: "Free",
     choose: "👇 Choose {name}:",
+    picked: "✅ {choices} · 👇 {name}:",
+    from: "from {price}",
+    addedItem: "✅ Added {item} · tap to see cart",
     options: "Options",
     promo: "🏷 Promo code",
     removePromo: "✖️ Remove code {code}",
@@ -332,6 +433,9 @@ export const SHOP_TEXT = {
     delivery: "ដឹកជញ្ជូន",
     free: "ឥតគិតថ្លៃ",
     choose: "👇 ជ្រើស{name}៖",
+    picked: "✅ {choices} · 👇 {name}៖",
+    from: "ចាប់ពី {price}",
+    addedItem: "✅ បានដាក់ {item} · ចុចមើលកន្ត្រក",
     options: "ជម្រើស",
     promo: "🏷 កូដបញ្ចុះតម្លៃ",
     removePromo: "✖️ ដកកូដ {code}",

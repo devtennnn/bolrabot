@@ -5,34 +5,14 @@ import { deleteProduct, saveProduct, setProductActive } from "@/app/actions/shop
 import { f } from "@/i18n";
 import { useT } from "@/i18n/client";
 import type { ProductOption } from "@/db/schema";
-import { choicesText, MAX_CHOICES, MAX_OPTION_GROUPS, money, parseAmount, parseChoices, type Currency } from "@/modules/shop";
+import { MAX_CHOICES, MAX_OPTION_GROUPS, optionLines, optionsFromForm, optionsToForm, priceLabel, splitChoiceLabels, type Currency, type OptionForm } from "@/modules/shop";
 import { ActionSwitch } from "./controls";
 import { resizeImage } from "./resize-image";
 import { Button, Card, Input, Label, Textarea } from "./ui";
 
 export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; category: string; stock: number | null; imageId: string | null; active: boolean };
-type Choice = ProductOption["choices"][number];
-type OptionDraft = { name: string; choices: Choice[]; label: string; extra: string };
-
-/** The choices typed in the "add" row: "M" with "+0.5", or several pasted at once ("S, M, L +1"). Null when the extra price is not a number. */
-function typedChoices(o: OptionDraft): Choice[] | null {
-  const extraText = o.extra.trim().replace(/^\+/, "");
-  const extra = extraText ? parseAmount(extraText) : "0.00";
-  if (extra === null) return null;
-  return parseChoices(o.label).map((c) => (c.extra === "0.00" ? { ...c, extra } : c));
-}
-
-/** Adds what was typed to the group's choices, skipping labels it already has. */
-function commitTyped(o: OptionDraft): OptionDraft | null {
-  const typed = typedChoices(o);
-  if (typed === null) return null;
-  const have = new Set(o.choices.map((c) => c.label.toLowerCase()));
-  const fresh = typed.filter((c) => !have.has(c.label.toLowerCase()) && have.add(c.label.toLowerCase()));
-  return { ...o, choices: [...o.choices, ...fresh].slice(0, MAX_CHOICES), label: "", extra: "" };
-}
-
-const showExtra = (extra: string) => (Number(extra) > 0 ? String(Number(extra)) : "");
-type Draft = { id?: string; name: string; description: string; price: string; options: OptionDraft[]; category: string; stock: string; preview: string | null; image?: string | null };
+type Row = OptionForm["rows"][number];
+type Draft = { id?: string; name: string; description: string; price: string; options: OptionForm[]; category: string; stock: string; preview: string | null; image?: string | null };
 
 const blank: Draft = { name: "", description: "", price: "", options: [], category: "", stock: "", preview: null };
 
@@ -46,11 +26,12 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
   const P = S.presets;
   const presets: [string, string, string[]][] = [
-    [P.size, P.size, ["S", "M", "L", "XL"]],
-    [P.colour, P.colour, []],
+    [P.size, P.size, ["S", "M", "L"]],
+    [P.colour, P.colour, [""]],
     [P.sugar, P.sugar, ["100%", "70%", "50%", "0%"]],
-    [P.other, "", []],
+    [P.other, "", [""]],
   ];
+  const [focus, setFocus] = useState<string | null>(null);
 
   const open = (d: Draft) => {
     setError(null);
@@ -63,16 +44,10 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
       onSubmit={(e) => {
         e.preventDefault();
         setError(null);
-        const options: { name: string; choices: Choice[] }[] = [];
-        for (const o of draft.options) {
-          const done = commitTyped(o);
-          if (!done) return setError(S.errors.optionExtra);
-          if (!done.name.trim() && !done.choices.length) continue;
-          if (!done.name.trim() || !done.choices.length) return setError(S.errors.option);
-          options.push({ name: done.name, choices: done.choices });
-        }
+        const read = optionsFromForm(draft.price, draft.options);
+        if ("error" in read) return setError(S.errors[read.error]);
         start(async () => {
-          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options, category: draft.category, stock: draft.stock });
+          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: read.price, image: draft.image, options: read.options, category: draft.category, stock: draft.stock });
           if (r.ok) setDraft(null);
           else setError(r.error ?? null);
         });
@@ -133,8 +108,8 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
               value={draft.price}
               placeholder={currency === "KHR" ? "10000" : S.pricePlaceholder}
               onChange={(e) => setDraft({ ...draft, price: e.target.value })}
-              required
             />
+            <p className="mt-1 text-xs text-slate-500">{S.priceHint}</p>
           </div>
         </div>
       </div>
@@ -162,13 +137,20 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
         <p className="mb-2 text-xs text-slate-500">{S.optionsHelp}</p>
         <div className="space-y-3">
           {draft.options.map((o, i) => {
-            const set = (v: OptionDraft) => setDraft({ ...draft, options: draft.options.map((x, j) => (j === i ? v : x)) });
-            const add = () => {
-              if (!o.label.trim()) return;
-              const next = commitTyped(o);
-              if (!next) return setError(S.errors.optionExtra);
-              setError(null);
-              set(next);
+            const set = (v: OptionForm) => setDraft({ ...draft, options: draft.options.map((x, j) => (j === i ? v : x)) });
+            const setRow = (k: number, v: Partial<Row>) => set({ ...o, rows: o.rows.map((r, m) => (m === k ? { ...r, ...v } : r)) });
+            /** "S M L" typed in one row becomes three rows with the same price. */
+            const split = (k: number) => {
+              const labels = splitChoiceLabels(o.rows[k].label);
+              if (labels.length < 2) return o.rows;
+              const rows = [...o.rows.slice(0, k), ...labels.map((label) => ({ label, price: o.rows[k].price })), ...o.rows.slice(k + 1)].slice(0, MAX_CHOICES);
+              set({ ...o, rows });
+              return rows;
+            };
+            const addRow = (rows = o.rows) => {
+              if (rows.length >= MAX_CHOICES) return;
+              set({ ...o, rows: [...rows, { label: "", price: "" }] });
+              setFocus(`${i}-${rows.length}`);
             };
             return (
               <div key={i} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" data-testid="option-row">
@@ -180,73 +162,72 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
-                <div className="flex flex-wrap gap-1.5" data-testid="option-choices">
-                  {o.choices.length === 0 && <span className="text-xs text-slate-400">{S.noChoices}</span>}
-                  {o.choices.map((c, k) => (
-                    <span key={`${k}-${c.label}`} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-3 pr-1 text-sm text-brand-700 ring-1 ring-brand-200" data-testid="option-chip">
-                      {c.label}
-                      {showExtra(c.extra) && <span className="text-xs text-brand-500">+{showExtra(c.extra)}</span>}
-                      <button
-                        type="button"
-                        aria-label={f(S.removeChoice, { name: c.label })}
-                        className="grid size-6 place-items-center rounded-full text-brand-400 hover:bg-brand-100 hover:text-rose-600"
-                        onClick={() => set({ ...o, choices: o.choices.filter((_, m) => m !== k) })}
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </span>
-                  ))}
+                <div className="flex gap-2 px-1 text-xs font-medium text-slate-500">
+                  <span className="flex-1">{S.choiceLabel}</span>
+                  <span className="w-28 shrink-0">{i === 0 ? f(S.choicePrice, { currency: currency === "KHR" ? "៛" : "$" }) : S.choiceExtra}</span>
+                  <span className="w-9 shrink-0" />
                 </div>
-                {o.choices.length < MAX_CHOICES && (
-                  <div className="flex gap-2">
+                {o.rows.map((r, k) => (
+                  <div key={k} className="flex items-center gap-2" data-testid="choice-row">
                     <div className="min-w-0 flex-1">
                       <Input
                         aria-label={S.choiceLabel}
-                        placeholder={S.choiceLabel}
-                        value={o.label}
-                        maxLength={300}
-                        enterKeyHint="done"
-                        onChange={(e) => set({ ...o, label: e.target.value })}
+                        placeholder={k === 0 ? S.choicePlaceholder : ""}
+                        value={r.label}
+                        maxLength={120}
+                        enterKeyHint="next"
+                        autoFocus={focus === `${i}-${k}`}
+                        onChange={(e) => setRow(k, { label: e.target.value })}
+                        onBlur={() => split(k)}
                         onKeyDown={(e) => {
                           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                           e.preventDefault();
-                          add();
+                          const rows = split(k);
+                          if (k === o.rows.length - 1 && r.label.trim()) addRow(rows);
                         }}
                       />
                     </div>
-                    <div className="w-20 shrink-0">
+                    <div className="w-28 shrink-0">
                       <Input
-                        aria-label={S.choiceExtra}
-                        placeholder={S.choiceExtra}
-                        value={o.extra}
+                        aria-label={i === 0 ? S.choicePriceShort : S.choiceExtra}
+                        placeholder={i === 0 ? draft.price || "—" : "0"}
+                        value={r.price}
                         inputMode="decimal"
-                        maxLength={10}
-                        onChange={(e) => set({ ...o, extra: e.target.value })}
-                        onKeyDown={(e) => {
-                          if (e.key !== "Enter") return;
-                          e.preventDefault();
-                          add();
-                        }}
+                        maxLength={12}
+                        onChange={(e) => setRow(k, { price: e.target.value })}
                       />
                     </div>
-                    <Button type="button" variant="secondary" aria-label={S.addChoice} disabled={!o.label.trim()} onClick={add}>
-                      <Plus className="size-4" />
-                    </Button>
+                    <button
+                      type="button"
+                      aria-label={f(S.removeChoice, { name: r.label || "…" })}
+                      className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                      onClick={() => set({ ...o, rows: o.rows.filter((_, m) => m !== k) })}
+                    >
+                      <X className="size-4" />
+                    </button>
                   </div>
+                ))}
+                {o.rows.length < MAX_CHOICES && (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => addRow()}>
+                    <Plus className="size-4" /> {S.addChoice}
+                  </Button>
                 )}
               </div>
             );
           })}
           {draft.options.length < MAX_OPTION_GROUPS && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">{S.quickAdd}</span>
+              <span className="text-xs text-slate-500">{draft.options.length ? S.quickAddMore : S.quickAdd}</span>
               {presets.map(([label, name, choices]) => (
                 <Button
                   key={label}
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setDraft({ ...draft, options: [...draft.options, { name, choices: choices.map((c) => ({ label: c, extra: "0.00" })), label: "", extra: "" }] })}
+                  onClick={() => {
+                    setDraft({ ...draft, options: [...draft.options, { name, rows: choices.map((c) => ({ label: c, price: "" })) }] });
+                    setFocus(name && !choices[0] ? `${draft.options.length}-0` : null);
+                  }}
                 >
                   <Plus className="size-4" /> {label}
                 </Button>
@@ -305,9 +286,9 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   <div className={p.active ? "truncate font-medium text-slate-900" : "truncate font-medium text-slate-400 line-through"}>{p.name}</div>
                   <div className="text-sm text-slate-500">
                     {p.category && <span className="mr-1.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{p.category}</span>}
-                    {money(p.price, currency)}
+                    {priceLabel(p, currency, S.from)}
                     {p.stock !== null && (p.stock === 0 ? <span className="font-medium text-rose-600"> · {S.soldOut}</span> : <> · {f(S.stockLeft, { n: p.stock })}</>)}
-                    {p.options.length > 0 && <> · {p.options.map((o) => `${o.name}: ${choicesText(o.choices)}`).join(" · ")}</>}
+                    {p.options.length > 0 && <> · {optionLines(p, currency).join(" · ")}</>}
                     {!p.active && <> · {S.hidden}</>}
                   </div>
                 </div>
@@ -317,7 +298,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   variant="ghost"
                   aria-label={S.edit}
                   onClick={() =>
-                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: o.choices, label: "", extra: "" })), category: p.category, stock: p.stock === null ? "" : String(p.stock), preview: p.imageId ? `/api/img/${p.imageId}` : null })
+                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: optionsToForm(p.price, p.options), category: p.category, stock: p.stock === null ? "" : String(p.stock), preview: p.imageId ? `/api/img/${p.imageId}` : null })
                   }
                 >
                   <Pencil className="size-4" />
