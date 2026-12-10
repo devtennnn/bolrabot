@@ -10,11 +10,11 @@ import { ActionSwitch } from "./controls";
 import { resizeImage } from "./resize-image";
 import { Button, Card, Input, Label, Textarea } from "./ui";
 
-export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; imageId: string | null; active: boolean };
+export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; category: string; stock: number | null; imageId: string | null; active: boolean };
 type OptionDraft = { name: string; choices: string };
-type Draft = { id?: string; name: string; description: string; price: string; options: OptionDraft[]; preview: string | null; image?: string | null };
+type Draft = { id?: string; name: string; description: string; price: string; options: OptionDraft[]; category: string; stock: string; preview: string | null; image?: string | null };
 
-const blank: Draft = { name: "", description: "", price: "", options: [], preview: null };
+const blank: Draft = { name: "", description: "", price: "", options: [], category: "", stock: "", preview: null };
 
 /** The owner's product list, with an inline form to add or edit a product (name, price, description, photo). */
 export function ShopProducts({ botId, products, currency }: { botId: string; products: ShopProductRow[]; currency: Currency }) {
@@ -23,6 +23,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const file = useRef<HTMLInputElement>(null);
+  const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
 
   const open = (d: Draft) => {
     setError(null);
@@ -36,7 +37,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
         e.preventDefault();
         setError(null);
         start(async () => {
-          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options: draft.options });
+          const r = await saveProduct(botId, { id: draft.id, name: draft.name, description: draft.description, price: draft.price, image: draft.image, options: draft.options, category: draft.category, stock: draft.stock });
           if (r.ok) setDraft(null);
           else setError(r.error ?? null);
         });
@@ -100,6 +101,21 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
               required
             />
           </div>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="p-cat">{S.category}</Label>
+          <Input id="p-cat" list="p-cats" value={draft.category} maxLength={30} placeholder={S.categoryPlaceholder} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
+          <datalist id="p-cats">
+            {categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+        <div>
+          <Label htmlFor="p-stock">{S.stock}</Label>
+          <Input id="p-stock" inputMode="numeric" value={draft.stock} maxLength={5} placeholder={S.stockPlaceholder} onChange={(e) => setDraft({ ...draft, stock: e.target.value })} />
         </div>
       </div>
       <div>
@@ -178,7 +194,9 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                 <div className="min-w-0 flex-1">
                   <div className={p.active ? "truncate font-medium text-slate-900" : "truncate font-medium text-slate-400 line-through"}>{p.name}</div>
                   <div className="text-sm text-slate-500">
+                    {p.category && <span className="mr-1.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{p.category}</span>}
                     {money(p.price, currency)}
+                    {p.stock !== null && (p.stock === 0 ? <span className="font-medium text-rose-600"> · {S.soldOut}</span> : <> · {f(S.stockLeft, { n: p.stock })}</>)}
                     {p.options.length > 0 && <> · {p.options.map((o) => `${o.name}: ${choicesText(o.choices)}`).join(" · ")}</>}
                     {!p.active && <> · {S.hidden}</>}
                   </div>
@@ -189,7 +207,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
                   variant="ghost"
                   aria-label={S.edit}
                   onClick={() =>
-                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: choicesText(o.choices) })), preview: p.imageId ? `/api/img/${p.imageId}` : null })
+                    open({ id: p.id, name: p.name, description: p.description, price: p.price, options: p.options.map((o) => ({ name: o.name, choices: choicesText(o.choices) })), category: p.category, stock: p.stock === null ? "" : String(p.stock), preview: p.imageId ? `/api/img/${p.imageId}` : null })
                   }
                 >
                   <Pencil className="size-4" />

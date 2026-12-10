@@ -103,6 +103,27 @@ export function cleanCart(cart: Cart | null | undefined, products: CartProduct[]
 
 export const cartCount = (cart: Cart) => Object.values(cart).reduce((a, b) => a + b, 0);
 
+/** How many of a product are in the cart, over all its lines (options). */
+export const productQty = (cart: Cart, productId: string) =>
+  Object.entries(cart).reduce((n, [key, q]) => (key === productId || key.startsWith(productId + "~") ? n + q : n), 0);
+
+/** Quantity per product of order items (whose ids are cart lines). */
+export function qtyByProduct(items: { id: string; qty: number }[]) {
+  const out = new Map<string, number>();
+  for (const i of items) {
+    const id = i.id.split("~")[0];
+    out.set(id, (out.get(id) ?? 0) + i.qty);
+  }
+  return out;
+}
+
+/** The shop's categories in the order of their first product. "" (products without one) comes last, only when others exist. */
+export function categoriesOf(products: { category?: string | null }[]): string[] {
+  const named = [...new Set(products.map((p) => (p.category ?? "").trim()).filter(Boolean))];
+  if (named.length && products.some((p) => !(p.category ?? "").trim())) named.push("");
+  return named;
+}
+
 /** The cart's lines in the shop's product order. Each item's id is its cart line. */
 export function cartItems(cart: Cart, products: CartProduct[]): OrderItem[] {
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -217,6 +238,13 @@ export const SHOP_TEXT = {
     shopButton: "🛍 Shop",
     keyboardHint: "👇 Tap «🛍 Shop» below any time to see our products.",
     empty: "The shop has no products yet. Please check back soon!",
+    categories: "📂 Pick a category:",
+    backCategories: "⬅️ Categories",
+    other: "Other",
+    soldOut: "😔 Sold out",
+    soldOutTag: "sold out",
+    onlyLeft: "Only {n} left",
+    stockChanged: "😔 Sorry, only {n} × {name} left. Please change your cart and check out again.",
     addToCart: "🛒 Add to cart",
     added: "✅ Added to cart",
     cart: "🛒 Cart ({n})",
@@ -278,6 +306,7 @@ export const SHOP_TEXT = {
       },
       actions: { confirmKhqr: "✅ Payment received", confirmCod: "✅ Confirm", done: "📦 Completed", cancel: "❌ Cancel" },
       updated: "Order #{n}: {status}",
+      soldOut: "⚠️ {name} is now sold out. Add stock on the Shop page when you have more.",
       already: "This order was already updated.",
     },
   },
@@ -285,6 +314,13 @@ export const SHOP_TEXT = {
     shopButton: "🛍 ហាង",
     keyboardHint: "👇 ចុច «🛍 ហាង» ខាងក្រោម ពេលណាក៏បាន ដើម្បីមើលផលិតផលរបស់យើង។",
     empty: "ហាងមិនទាន់មានផលិតផលនៅឡើយទេ។ សូមត្រឡប់មកវិញឆាប់ៗ!",
+    categories: "📂 ជ្រើសប្រភេទទំនិញ៖",
+    backCategories: "⬅️ ប្រភេទ",
+    other: "ផ្សេងៗ",
+    soldOut: "😔 អស់ស្តុក",
+    soldOutTag: "អស់ស្តុក",
+    onlyLeft: "សល់តែ {n} ទៀតប៉ុណ្ណោះ",
+    stockChanged: "😔 សូមទោស {name} សល់តែ {n} ទៀតប៉ុណ្ណោះ។ សូមកែកន្ត្រក ហើយបញ្ជាទិញម្តងទៀត។",
     addToCart: "🛒 ដាក់ក្នុងកន្ត្រក",
     added: "✅ បានដាក់ក្នុងកន្ត្រក",
     cart: "🛒 កន្ត្រក ({n})",
@@ -346,6 +382,7 @@ export const SHOP_TEXT = {
       },
       actions: { confirmKhqr: "✅ បានទទួលប្រាក់", confirmCod: "✅ បញ្ជាក់", done: "📦 បានបញ្ចប់", cancel: "❌ លុបចោល" },
       updated: "ការកម្ម៉ង់ #{n}៖ {status}",
+      soldOut: "⚠️ {name} អស់ស្តុកហើយ។ បន្ថែមស្តុកនៅទំព័រ ហាង ពេលអ្នកមានទំនិញថ្មី។",
       already: "ការកម្ម៉ង់នេះត្រូវបានកែប្រែរួចហើយ។",
     },
   },

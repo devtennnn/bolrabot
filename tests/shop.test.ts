@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  cartItems, choicesText, cleanCart, couponsOf, findCoupon, itemLines, itemsTotal, money, nextActions, orderTotals, parseChoices, parsePrice, sanitizeOptions, shopText, SHOP_TEXT, zonesOf,
+  cartItems, categoriesOf, choicesText, productQty, qtyByProduct, cleanCart, couponsOf, findCoupon, itemLines, itemsTotal, money, nextActions, orderTotals, parseChoices, parsePrice, sanitizeOptions, shopText, SHOP_TEXT, zonesOf,
 } from "../src/modules/shop";
 
 test("prices typed by the owner are read in any usual form", () => {
@@ -87,4 +87,16 @@ test("delivery zones, free delivery and promo codes", () => {
   assert.deepEqual(orderTotals(items, { coupon: findCoupon(config, "BIG") }), { subtotal: 1000, discount: 0, delivery: 0, total: 1000 }, "under the minimum");
   const big = [{ id: "a", name: "A", price: "25.00", qty: 2 }];
   assert.deepEqual(orderTotals(big, { zone: zones[0], freeOver: 2000, coupon: findCoupon(config, "BIG") }), { subtotal: 5000, discount: 500, delivery: 0, total: 4500 });
+});
+
+test("categories keep the shop's order, with uncategorised products last", () => {
+  assert.deepEqual(categoriesOf([{ category: "Drinks" }, { category: " Food " }, { category: "Drinks" }]), ["Drinks", "Food"]);
+  assert.deepEqual(categoriesOf([{ category: "Drinks" }, { category: "" }]), ["Drinks", ""]);
+  assert.deepEqual(categoriesOf([{ category: "" }, { category: null }]), []);
+});
+
+test("stock counts every line of a product", () => {
+  const cart = { a: 1, "a~01": 2, ab: 5, "b~0": 1 };
+  assert.equal(productQty(cart, "a"), 3);
+  assert.deepEqual([...qtyByProduct([{ id: "a~01", qty: 2 }, { id: "a", qty: 1 }, { id: "b~0", qty: 4 }])], [["a", 3], ["b", 4]]);
 });

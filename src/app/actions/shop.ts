@@ -10,6 +10,7 @@ import { changeOrderStatus } from "@/lib/orders";
 import { tg } from "@/lib/telegram";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
+import { toAsciiDigits } from "@/modules/lead";
 import { MAX_PRODUCTS, parsePrice, sanitizeOptions, shopText } from "@/modules/shop";
 
 type Result = { ok: boolean; error?: string };
@@ -41,7 +42,7 @@ function decodeImage(dataUrl: string): { mime: string; data: Buffer } | null {
 
 export async function saveProduct(
   botId: string,
-  input: { id?: string; name: string; description: string; price: string; image?: string | null; options?: { name: string; choices: string }[] },
+  input: { id?: string; name: string; description: string; price: string; image?: string | null; options?: { name: string; choices: string }[]; category?: string; stock?: string },
 ): Promise<Result> {
   const user = await requireUser();
   await ownBot(user.id, botId);
@@ -52,6 +53,11 @@ export async function saveProduct(
   if (!price) return { ok: false, error: E.price };
   const description = String(input.description ?? "").trim().slice(0, 700);
   const options = sanitizeOptions(input.options);
+  const category = String(input.category ?? "").trim().slice(0, 30);
+  // Empty: stock not counted. Otherwise a whole number (Khmer digits too).
+  const stockText = toAsciiDigits(String(input.stock ?? "")).trim();
+  if (stockText && !/^\d{1,5}$/.test(stockText)) return { ok: false, error: E.stock };
+  const stock = stockText ? Number(stockText) : null;
 
   let existing: typeof products.$inferSelect | undefined;
   if (input.id) {
@@ -71,8 +77,8 @@ export async function saveProduct(
     imageId = row.id;
   } else if (input.image === null) imageId = null;
 
-  if (existing) await db.update(products).set({ name, description, price, options, imageId }).where(eq(products.id, existing.id));
-  else await db.insert(products).values({ botId, name, description, price, options, imageId });
+  if (existing) await db.update(products).set({ name, description, price, options, category, stock, imageId }).where(eq(products.id, existing.id));
+  else await db.insert(products).values({ botId, name, description, price, options, category, stock, imageId });
   if (existing?.imageId && existing.imageId !== imageId) await db.delete(images).where(eq(images.id, existing.imageId));
 
   await logActivity({ actor: "user", action: "shop.product_saved", userId: user.id, botId, details: { name } });

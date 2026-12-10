@@ -25,7 +25,7 @@ Build Telegram bots without code. Users paste a bot token from @BotFather, insta
 | Auto Reply | Keyword rules (contains / exact), optionally in groups |
 | Anti-Link Guard | Deletes links (and optionally @mentions) posted by non-admins in groups, with a warning |
 | Broadcast | Sends a message to every subscriber; users who blocked the bot are skipped |
-| Shop | Products with photos and options (size, colour, sugar… with extra prices), cart, promo codes, delivery areas with free delivery over an amount, checkout with KHQR or cash on delivery, orders handled from Telegram or the dashboard |
+| Shop | Products with photos, categories, stock (sold-out products can't be ordered; stock is taken by each order and given back if it is cancelled) and options (size, colour, sugar… with extra prices), cart, promo codes, delivery areas with free delivery over an amount, checkout with KHQR or cash on delivery, orders handled from Telegram or the dashboard |
 
 ## How it works
 

@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { images, orders, type Order, type OrderStatus } from "@/db/schema";
-import { ACTION_STATUS, fill, itemLines, nextActions, orderTotalLines, type Currency, type ShopText } from "@/modules/shop";
+import { images, orders, products, type Order, type OrderStatus } from "@/db/schema";
+import { ACTION_STATUS, fill, itemLines, nextActions, orderTotalLines, qtyByProduct, type Currency, type ShopText } from "@/modules/shop";
 import { config } from "./config";
 
 type Api = <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
@@ -47,6 +47,11 @@ export async function changeOrderStatus(api: Api, order: Order, action: keyof ty
     .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
     .returning();
   if (!updated) return null;
+  if (status === "cancelled" && order.stockTaken) {
+    // Put the items back on the shelf (products whose stock is counted).
+    for (const [pid, qty] of qtyByProduct(order.items))
+      await db.update(products).set({ stock: sql`${products.stock} + ${qty}` }).where(and(eq(products.id, pid), eq(products.botId, order.botId), isNotNull(products.stock)));
+  }
 
   const msg =
     status === "confirmed" ? (order.payment === "khqr" ? L.toCustomer.confirmedKhqr : L.toCustomer.confirmedCod) : status === "done" ? L.toCustomer.done : L.toCustomer.cancelled;

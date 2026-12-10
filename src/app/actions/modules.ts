@@ -163,7 +163,7 @@ export async function applyTemplate(botId: string, templateId: string) {
       if (n === 0)
         await tx.insert(products).values(
           // Increasing times keep the template's order in the shop, which lists oldest first.
-          tpl.products.slice(0, MAX_PRODUCTS).map((p, i) => ({ botId, name: p.name, description: p.description, price: String(p.price), options: p.options ?? [], createdAt: new Date(now.getTime() + i) })),
+          tpl.products.slice(0, MAX_PRODUCTS).map((p, i) => ({ botId, name: p.name, description: p.description, price: String(p.price), options: p.options ?? [], category: p.category ?? "", createdAt: new Date(now.getTime() + i) })),
         );
     }
   });
