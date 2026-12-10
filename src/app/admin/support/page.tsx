@@ -9,6 +9,7 @@ import { getT } from "@/i18n/server";
 import { accountLabel } from "@/lib/account-label";
 import { requireAdmin } from "@/lib/auth";
 import { planOf } from "@/lib/plans";
+import { DuoIcon } from "@/components/duo-icon";
 
 export default async function AdminSupport() {
   const admin = await requireAdmin();
@@ -41,7 +42,7 @@ export default async function AdminSupport() {
       <Card className="overflow-hidden">
         {rows.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
-            <Inbox className="size-8 text-slate-300" />
+            <DuoIcon icon={Inbox} tone="slate" size="lg" self />
             <p className="mt-3 text-sm text-slate-500">{A.supportEmpty}</p>
           </div>
         ) : (

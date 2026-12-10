@@ -3,6 +3,7 @@ import { f, fmtDateTime, type Locale } from "@/i18n";
 import type { Dict } from "@/i18n/en";
 import { NotifyCard } from "./notify-card";
 import { Card, cn } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 export type Conversation = {
   chatId: number;
@@ -42,10 +43,8 @@ export function InboxPanel({
         off={t.leads.notifyOff}
       />
 
-      <Card className="flex gap-4 p-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fuchsia-50 text-fuchsia-600">
-          <Reply className="size-5" />
-        </span>
+      <Card className="group flex gap-4 p-5">
+        <DuoIcon icon={Reply} tone="fuchsia" />
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-slate-900">{I.howTitle}</h2>
           <p className="text-sm text-slate-500">{I.how}</p>
@@ -60,7 +59,7 @@ export function InboxPanel({
         </div>
         {conversations.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
-            <Inbox className="size-8 text-slate-300" />
+            <DuoIcon icon={Inbox} tone="slate" size="lg" self />
             <p className="mt-3 max-w-sm text-sm text-slate-500">{I.empty}</p>
           </div>
         ) : (

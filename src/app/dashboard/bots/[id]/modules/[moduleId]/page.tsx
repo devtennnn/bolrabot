@@ -88,7 +88,7 @@ export default async function ModulePage({ params, searchParams }: PageProps<"/d
       <>
         {back}
         <Card className="flex flex-col items-center p-12 text-center">
-          <ModuleIcon id={m.id} icon={m.icon} size="lg" />
+          <ModuleIcon id={m.id} icon={m.icon} size="lg" self />
           <h1 className="mt-4 text-xl font-semibold">{m.name}</h1>
           <p className="mt-2 max-w-md text-sm text-slate-500">{m.description}</p>
 {allowsModule(planOf(user), m.id) ? (
@@ -119,7 +119,7 @@ export default async function ModulePage({ params, searchParams }: PageProps<"/d
     <>
       {back}
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center">
-        <ModuleIcon id={m.id} icon={m.icon} size="lg" />
+        <ModuleIcon id={m.id} icon={m.icon} size="lg" self />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight">{m.name}</h1>
           <p className="text-sm text-slate-500">{m.description}</p>

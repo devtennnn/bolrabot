@@ -5,6 +5,7 @@ import type { Dict } from "@/i18n/en";
 import { REPORT_PERIODS, type ReportPeriod, type SalesReport } from "@/modules/report";
 import { fromCents, money, type Currency } from "@/modules/shop";
 import { Card, cn } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 /** "10/12" from "2026-12-10". */
 const shortDay = (day: string) => `${Number(day.slice(8))}/${Number(day.slice(5, 7))}`;
@@ -25,8 +26,8 @@ export function SalesReportCard({ t, report, period, currency }: { t: Dict; repo
   return (
     <Card className="overflow-hidden" id="report">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="size-5 text-brand-500" />
+        <div className="group flex items-center gap-3">
+          <DuoIcon icon={BarChart3} tone="brand" size="sm" self />
           <h2 className="font-semibold text-slate-900">{R.title}</h2>
         </div>
         <nav className="flex rounded-xl bg-slate-100 p-1 text-sm" aria-label={R.title}>

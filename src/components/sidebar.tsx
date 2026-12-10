@@ -6,16 +6,17 @@ import { usePathname } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { useT } from "@/i18n/client";
 import { LocaleSwitcher } from "./locale-switcher";
+import { DuoIcon, type Tone } from "./duo-icon";
 import { cn, Logo } from "./ui";
 
 
-type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing" | "help"; icon: typeof Store; exact?: boolean };
+type NavItem = { href: string; key: "overview" | "marketplace" | "activity" | "billing" | "help"; icon: typeof Store; tone: Tone; exact?: boolean };
 const NAV: NavItem[] = [
-  { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/marketplace", key: "marketplace", icon: Store },
-  { href: "/dashboard/activity", key: "activity", icon: Activity },
-  { href: "/dashboard/billing", key: "billing", icon: CreditCard },
-  { href: "/dashboard/help", key: "help", icon: LifeBuoy },
+  { href: "/dashboard", key: "overview", icon: LayoutDashboard, tone: "sky", exact: true },
+  { href: "/dashboard/marketplace", key: "marketplace", icon: Store, tone: "amber" },
+  { href: "/dashboard/activity", key: "activity", icon: Activity, tone: "violet" },
+  { href: "/dashboard/billing", key: "billing", icon: CreditCard, tone: "emerald" },
+  { href: "/dashboard/help", key: "help", icon: LifeBuoy, tone: "rose" },
 ];
 
 
@@ -25,7 +26,7 @@ export function Sidebar({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLink
   const active = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
   const item = (on: boolean) =>
     cn(
-      "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+      "group flex items-center gap-3 rounded-xl px-2.5 py-1.5 text-sm font-medium transition-colors",
       on ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900",
     );
 
@@ -39,7 +40,7 @@ export function Sidebar({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLink
         <nav className="mt-8 space-y-1">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={item(active(n.href, n.exact))}>
-              <n.icon className="size-4" /> <span className="flex-1">{t.nav[n.key]}</span>
+              <DuoIcon icon={n.icon} tone={n.tone} size="xs" /> <span className="flex-1">{t.nav[n.key]}</span>
               {n.key === "help" && helpUnread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">{helpUnread}</span>}
             </Link>
           ))}
@@ -70,7 +71,7 @@ export function Sidebar({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLink
 
         {isAdmin && (
           <Link href="/admin" className={cn(item(false), "mb-2 text-violet-700 hover:bg-violet-100/70 hover:text-violet-800")}>
-            <Shield className="size-4" /> {t.nav.adminPanel}
+            <DuoIcon icon={Shield} tone="violet" size="xs" /> {t.nav.adminPanel}
           </Link>
         )}
         <LocaleSwitcher className="mb-2 self-start" />

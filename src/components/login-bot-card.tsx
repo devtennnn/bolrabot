@@ -6,17 +6,16 @@ import { f } from "@/i18n";
 import { useT } from "@/i18n/client";
 import { ActionButton } from "./controls";
 import { Button, Card, Input, Label } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 /** Admin: the token of the platform's own sign-in bot. Saved encrypted; never shown again. */
 export function LoginBotCard({ username }: { username: string | null }) {
   const L = useT().tgLogin;
   const [state, action, pending] = useActionState(saveLoginBot, undefined);
   return (
-    <Card className="mb-6 p-5">
+    <Card className="group mb-6 p-5">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-[#229ED9]">
-          <Send className="size-5" />
-        </span>
+        <DuoIcon icon={Send} tone="sky" />
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-slate-900">{L.botTitle}</h2>
           <p className="mt-1 text-sm text-slate-500">{L.botText}</p>

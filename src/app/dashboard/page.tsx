@@ -56,13 +56,14 @@ export default async function Overview() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={O.bots} value={myBots.length} icon={<Bot className="size-4" />} hint={f(O.nLive, { n: myBots.filter((b) => b.status === "active").length })} />
-        <Stat label={O.subscribers} value={subs.n.toLocaleString()} icon={<Users className="size-4" />} hint={O.subscribersHint} />
-        <Stat label={O.messages} value={totalUpdates.toLocaleString()} icon={<MessageCircle className="size-4" />} hint={O.allTime} />
+        <Stat label={O.bots} value={myBots.length} icon={<Bot className="size-4" />} tone="indigo" hint={f(O.nLive, { n: myBots.filter((b) => b.status === "active").length })} />
+        <Stat label={O.subscribers} value={subs.n.toLocaleString()} icon={<Users className="size-4" />} tone="emerald" hint={O.subscribersHint} />
+        <Stat label={O.messages} value={totalUpdates.toLocaleString()} icon={<MessageCircle className="size-4" />} tone="violet" hint={O.allTime} />
         <Stat
           label={O.plan}
           value={<span className={active ? "text-emerald-600" : "text-rose-600"}>{active ? O.active : O.inactive}</span>}
           icon={<CalendarClock className="size-4" />}
+          tone="amber"
           hint={active ? f(O.until, { d: fmtDate(user.planUntil, locale) }) : <Link href="/dashboard/billing" className="text-brand-600 hover:underline">{O.renewToGoLive}</Link>}
         />
       </div>

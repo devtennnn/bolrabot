@@ -42,11 +42,11 @@ export default async function AdminOverview() {
       <PageHeader title={A.overviewTitle} description={A.overviewText} />
       <LoginBotCard username={loginBot?.username ?? null} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} hint={f(A.newUsers, { n: newUsers.n })} />
-        <Stat label={A.activePlans} value={paying.n} icon={<UserCheck className="size-4" />} hint={A.trialPaid} />
-        <Stat label={A.revenue} value={`$${rev.n.toFixed(2)}`} icon={<DollarSign className="size-4" />} />
-        <Stat label={A.bots} value={b.n} icon={<Bot className="size-4" />} hint={f(A.nLive, { n: b.live })} />
-        <Stat label={A.messages} value={upd.n.toLocaleString()} icon={<MessageCircle className="size-4" />} />
+        <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} tone="emerald" hint={f(A.newUsers, { n: newUsers.n })} />
+        <Stat label={A.activePlans} value={paying.n} icon={<UserCheck className="size-4" />} tone="indigo" hint={A.trialPaid} />
+        <Stat label={A.revenue} value={`$${rev.n.toFixed(2)}`} icon={<DollarSign className="size-4" />} tone="amber" />
+        <Stat label={A.bots} value={b.n} icon={<Bot className="size-4" />} tone="brand" hint={f(A.nLive, { n: b.live })} />
+        <Stat label={A.messages} value={upd.n.toLocaleString()} icon={<MessageCircle className="size-4" />} tone="violet" />
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_1.5fr]">
         <Card className="p-6">

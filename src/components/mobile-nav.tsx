@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { signOut } from "@/app/actions/auth";
 import { useT } from "@/i18n/client";
 import { LocaleSwitcher } from "./locale-switcher";
+import { DuoGlyph, DuoIcon } from "./duo-icon";
 import { cn, Logo } from "./ui";
 
 export type BotLink = { id: string; name: string; username: string; status: string };
@@ -41,7 +42,7 @@ export function MobileNav({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLi
 
   const tab = (on: boolean) =>
     cn(
-      "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors active:bg-slate-100",
+      "group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors active:bg-slate-100",
       on ? "text-brand-600" : "text-slate-500",
     );
   const pill = (on: boolean) => cn("grid h-7 w-12 place-items-center rounded-full transition-colors", on && "bg-brand-50");
@@ -61,25 +62,25 @@ export function MobileNav({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLi
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-1.5 pb-1.5">
           <Link href="/dashboard" className={tab(onHome)} aria-current={onHome ? "page" : undefined}>
-            <span className={pill(onHome)}><Home className="size-5" /></span>
+            <span className={pill(onHome)}><DuoGlyph icon={Home} className="size-5" /></span>
             {t.nav.home}
           </Link>
           <Link href="/dashboard/marketplace" className={tab(onMarket)} aria-current={onMarket ? "page" : undefined}>
-            <span className={pill(onMarket)}><Store className="size-5" /></span>
+            <span className={pill(onMarket)}><DuoGlyph icon={Store} className="size-5" /></span>
             {t.nav.market}
           </Link>
           <Link href="/dashboard/bots/new" className={cn(tab(onNew), "active:bg-transparent")} aria-current={onNew ? "page" : undefined}>
             <span className="-mt-5 grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-400 to-indigo-500 text-white shadow-lg shadow-brand-500/30 ring-4 ring-white transition active:scale-95">
-              <Plus className="size-6" />
+              <Plus className="size-6 transition-transform duration-300 group-hover:rotate-90 group-active:rotate-90" />
             </span>
             {t.nav.newBot}
           </Link>
           <Link href="/dashboard/billing" className={tab(onBilling)} aria-current={onBilling ? "page" : undefined}>
-            <span className={pill(onBilling)}><CreditCard className="size-5" /></span>
+            <span className={pill(onBilling)}><DuoGlyph icon={CreditCard} className="size-5" /></span>
             {t.nav.billing}
           </Link>
           <button type="button" onClick={() => setOpen(true)} className={tab(onMore)} aria-haspopup="dialog" aria-expanded={open}>
-            <span className={pill(onMore)}><Menu className="size-5" /></span>
+            <span className={pill(onMore)}><DuoGlyph icon={Menu} motion="pop" className="size-5" /></span>
             {t.nav.more}
           </button>
         </div>
@@ -152,17 +153,17 @@ export function MobileNav({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLi
 
               <div className="mt-5 space-y-1 border-t border-slate-100 pt-4">
                 <Link href="/dashboard/help" onClick={close} className={row(path.startsWith("/dashboard/help"))}>
-                  <LifeBuoy className="size-5 text-slate-400" /> <span className="flex-1">{t.nav.help}</span>
+                  <DuoIcon icon={LifeBuoy} tone="rose" size="xs" /> <span className="flex-1">{t.nav.help}</span>
                   {helpUnread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">{helpUnread}</span>}
                   <ChevronRight className="size-4 text-slate-300" />
                 </Link>
                 <Link href="/dashboard/activity" onClick={close} className={row(path.startsWith("/dashboard/activity"))}>
-                  <Activity className="size-5 text-slate-400" /> <span className="flex-1">{t.nav.activity}</span>
+                  <DuoIcon icon={Activity} tone="violet" size="xs" /> <span className="flex-1">{t.nav.activity}</span>
                   <ChevronRight className="size-4 text-slate-300" />
                 </Link>
                 {isAdmin && (
                   <Link href="/admin" onClick={close} className={cn(row(false), "text-violet-700")}>
-                    <Shield className="size-5" /> <span className="flex-1">{t.nav.adminPanel}</span>
+                    <DuoIcon icon={Shield} tone="violet" size="xs" /> <span className="flex-1">{t.nav.adminPanel}</span>
                     <ChevronRight className="size-4 text-violet-300" />
                   </Link>
                 )}
@@ -186,6 +187,6 @@ export function MobileNav({ bots, user, isAdmin, helpUnread = 0 }: { bots: BotLi
 
 const row = (on: boolean) =>
   cn(
-    "flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors active:bg-slate-100",
+    "group flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors active:bg-slate-100",
     on ? "bg-brand-50 text-brand-700" : "text-slate-700",
   );

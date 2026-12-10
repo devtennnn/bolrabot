@@ -55,7 +55,7 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
       </nav>
       <div className="grid gap-5 md:grid-cols-2">
         {shown.map((m) => (
-          <Card key={m.id} className="flex flex-col p-6">
+          <Card key={m.id} className="group flex flex-col p-6">
             <div className="flex items-start gap-4">
               <ModuleIcon id={m.id} icon={m.icon} size="lg" />
               <div className="min-w-0 flex-1">

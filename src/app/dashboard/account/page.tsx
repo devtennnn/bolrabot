@@ -8,6 +8,7 @@ import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { getLoginBot } from "@/lib/tg-login";
+import { DuoIcon } from "@/components/duo-icon";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT()).t.tgLogin.accountTitle };
@@ -37,9 +38,7 @@ export default async function AccountPage() {
 
         <Card className="p-5">
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-[#229ED9]">
-              <Send className="size-5" />
-            </span>
+            <DuoIcon icon={Send} tone="sky" self />
             <div className="min-w-0 flex-1">
               <h2 className="font-semibold text-slate-900">{L.telegramTitle}</h2>
               {user.telegramId ? (

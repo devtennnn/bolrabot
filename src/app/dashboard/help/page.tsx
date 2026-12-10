@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/auth";
 import { helpBotLink } from "@/lib/help";
 import { planOf } from "@/lib/plans";
 import { SUPPORT_EMAIL } from "@/lib/receipt";
+import { DuoIcon } from "@/components/duo-icon";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT()).t.help.title };
@@ -30,8 +31,7 @@ export default async function HelpPage() {
   const botLink = await helpBotLink();
   const business = planOf(user) === "business";
 
-  const tile = "flex flex-col gap-3 p-5";
-  const icon = "grid size-10 place-items-center rounded-xl";
+  const tile = "group flex flex-col gap-3 p-5";
   return (
     <>
       <PageHeader title={H.title} description={H.description} />
@@ -46,7 +46,7 @@ export default async function HelpPage() {
       <div className="mb-8 grid gap-4 md:grid-cols-3">
         {botLink && (
           <Card className={tile}>
-            <span className={`${icon} bg-sky-50 text-sky-600`}><Send className="size-5" /></span>
+            <DuoIcon icon={Send} tone="sky" />
             <div>
               <h2 className="font-semibold text-slate-900">{H.telegramTitle}</h2>
               <p className="text-sm text-slate-500">{H.telegramText}</p>
@@ -57,7 +57,7 @@ export default async function HelpPage() {
           </Card>
         )}
         <Card className={tile}>
-          <span className={`${icon} bg-violet-50 text-violet-600`}><Mail className="size-5" /></span>
+          <DuoIcon icon={Mail} tone="violet" />
           <div>
             <h2 className="font-semibold text-slate-900">{H.emailTitle}</h2>
             <p className="text-sm text-slate-500">{SUPPORT_EMAIL}</p>
@@ -67,7 +67,7 @@ export default async function HelpPage() {
           </a>
         </Card>
         <Card className={tile}>
-          <span className={`${icon} bg-emerald-50 text-emerald-600`}><BookOpen className="size-5" /></span>
+          <DuoIcon icon={BookOpen} tone="emerald" />
           <div>
             <h2 className="font-semibold text-slate-900">{H.guidesTitle}</h2>
             <p className="text-sm text-slate-500">{H.guidesText}</p>

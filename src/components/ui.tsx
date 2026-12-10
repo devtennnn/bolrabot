@@ -89,8 +89,8 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
 
 export function EmptyState({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action?: ReactNode }) {
   return (
-    <div className="bg-grid flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
-      <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-white text-brand-500 shadow-sm ring-1 ring-slate-200">{icon}</div>
+    <div className="bg-grid group flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
+      <div className="duo ic-hop mb-4 grid size-14 place-items-center rounded-2xl bg-white text-brand-500 shadow-sm ring-1 ring-slate-200 [&_svg]:size-7">{icon}</div>
       <h3 className="font-semibold text-slate-900">{title}</h3>
       <p className="mt-1 max-w-sm text-sm text-slate-500">{text}</p>
       {action && <div className="mt-6">{action}</div>}
@@ -98,12 +98,23 @@ export function EmptyState({ icon, title, text, action }: { icon: ReactNode; tit
   );
 }
 
-export function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
+const STAT_TONES = {
+  brand: "bg-brand-50 text-brand-600 ring-brand-100",
+  indigo: "bg-indigo-50 text-indigo-600 ring-indigo-100",
+  violet: "bg-violet-50 text-violet-600 ring-violet-100",
+  emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
+  amber: "bg-amber-50 text-amber-600 ring-amber-100",
+  rose: "bg-rose-50 text-rose-600 ring-rose-100",
+  teal: "bg-teal-50 text-teal-600 ring-teal-100",
+} as const;
+
+/** A headline number. Its icon sits on a soft two-tone tile and pops when the card is hovered or tapped. */
+export function Stat({ label, value, hint, icon, tone = "brand" }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: keyof typeof STAT_TONES }) {
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between text-sm text-slate-500">
+    <Card className="group p-5">
+      <div className="flex items-center justify-between gap-2 text-sm text-slate-500">
         {label}
-        {icon && <span className="text-slate-400">{icon}</span>}
+        {icon && <span className={cn("duo duo-tile ic-pop grid size-9 shrink-0 place-items-center rounded-xl ring-1 [&_svg]:size-[18px]", STAT_TONES[tone])}>{icon}</span>}
       </div>
       <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{value}</div>
       {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
