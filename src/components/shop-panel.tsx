@@ -11,6 +11,7 @@ import type { ReportPeriod, SalesReport } from "@/modules/report";
 import { QrCard } from "./qr-card";
 import { ShopProducts, type ShopProductRow } from "./shop-products";
 import { Badge, Card } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 const TONE: Record<OrderStatus, "slate" | "green" | "amber" | "red" | "blue" | "violet"> = {
   new: "blue",
@@ -79,7 +80,7 @@ export function ShopPanel({
         </div>
         {orders.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
-            <ReceiptText className="size-8 text-slate-300" />
+            <DuoIcon icon={ReceiptText} tone="slate" size="lg" self />
             <p className="mt-3 max-w-sm text-sm text-slate-500">{f(S.ordersEmpty, { cmd: command })}</p>
           </div>
         ) : (

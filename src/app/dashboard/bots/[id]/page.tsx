@@ -142,10 +142,10 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={T.subscribers} value={priv.n} icon={<Users className="size-4" />} />
-        <Stat label={T.groups} value={groups.n} icon={<UsersRound className="size-4" />} />
-        <Stat label={T.messages} value={bot.updatesCount.toLocaleString()} icon={<MessageCircle className="size-4" />} />
-        <Stat label={T.lastMessage} value={<span className="text-lg">{timeAgo(bot.lastUpdateAt, t)}</span>} icon={<Clock className="size-4" />} />
+        <Stat label={T.subscribers} value={priv.n} icon={<Users className="size-4" />} tone="emerald" />
+        <Stat label={T.groups} value={groups.n} icon={<UsersRound className="size-4" />} tone="teal" />
+        <Stat label={T.messages} value={bot.updatesCount.toLocaleString()} icon={<MessageCircle className="size-4" />} tone="violet" />
+        <Stat label={T.lastMessage} value={<span className="text-lg">{timeAgo(bot.lastUpdateAt, t)}</span>} icon={<Clock className="size-4" />} tone="amber" />
       </div>
 
       <section className="mt-10">
@@ -158,7 +158,7 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
         <Card className="divide-y divide-slate-100">
           {mods.length === 0 && <p className="px-5 py-10 text-center text-sm text-slate-500">{T.noneInstalled}</p>}
           {mods.map(({ row, m }) => (
-            <div key={row.id} className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
+            <div key={row.id} className="group flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
               <div className="flex min-w-0 flex-1 items-center gap-4">
                 <ModuleIcon id={m.id} icon={m.icon} />
                 <div className="min-w-0">
@@ -190,7 +190,7 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
           <p className="mb-4 text-sm text-slate-500">{T.addMoreText}</p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {available.map((m) => (
-              <Card key={m.id} className="flex flex-col p-5">
+              <Card key={m.id} className="group flex flex-col p-5">
                 <div className="flex items-center gap-3">
                   <ModuleIcon id={m.id} icon={m.icon} size="sm" />
                   <div className="font-medium text-slate-900">{m.name}</div>

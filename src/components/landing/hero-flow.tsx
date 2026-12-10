@@ -128,7 +128,7 @@ export function HeroFlow() {
                   <motion.div
                     key={f.id}
                     animate={{ borderColor: on ? "rgb(182 225 250)" : "rgb(226 232 240)" }}
-                    className="flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2"
+                    className="group flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2"
                   >
                     <ModuleIcon id={f.id} icon={f.icon} size="sm" />
                     <span className="flex-1 text-xs font-medium text-slate-700">{H.featureNames[fi]}</span>

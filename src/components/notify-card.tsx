@@ -2,6 +2,7 @@ import { BellRing, CheckCircle2, Send } from "lucide-react";
 import { disconnectNotify } from "@/app/actions/modules";
 import { ActionButton } from "./controls";
 import { Card } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 /**
  * Links the owner's own Telegram chat to the bot. One connection serves every feature that notifies the owner
@@ -27,10 +28,8 @@ export function NotifyCard({
   off: string;
 }) {
   return (
-    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-      <span className={connected ? "grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600" : "grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"}>
-        {connected ? <CheckCircle2 className="size-5" /> : <BellRing className="size-5" />}
-      </span>
+    <Card className="group flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+      {connected ? <DuoIcon icon={CheckCircle2} tone="emerald" /> : <DuoIcon icon={BellRing} tone="brand" />}
       <div className="min-w-0 flex-1">
         <h2 className="font-semibold text-slate-900">{title}</h2>
         <p className="text-sm text-slate-500">{connected ? onText : text}</p>

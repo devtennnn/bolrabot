@@ -12,6 +12,7 @@ import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getModules } from "@/modules/manifests";
+import { DuoIcon } from "@/components/duo-icon";
 
 const TRIAL = Number(process.env.TRIAL_DAYS ?? 7);
 
@@ -100,10 +101,8 @@ export default async function Home() {
                 <span className="mt-4 inline-block text-xs font-medium text-slate-400">{t.market.categories[m.category]}</span>
               </Card>
             ))}
-            <Card className="flex flex-col items-start justify-center border-dashed bg-transparent p-6 shadow-none">
-              <span className="grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-400">
-                <Sparkles className="size-5" />
-              </span>
+            <Card className="group flex flex-col items-start justify-center border-dashed bg-transparent p-6 shadow-none">
+              <DuoIcon icon={Sparkles} tone="slate" />
               <h3 className="mt-4 font-semibold text-slate-900">{L.moreTitle}</h3>
               <p className="mt-1.5 text-sm text-slate-500">{L.moreText}</p>
             </Card>
@@ -121,9 +120,9 @@ export default async function Home() {
           <div className="relative mt-14 grid gap-6 md:grid-cols-3">
             <div className="absolute left-[16%] right-[16%] top-7 hidden h-px bg-gradient-to-r from-brand-200 via-indigo-200 to-emerald-200 md:block" />
             {L.howSteps.map((step, i) => ({ ...step, icon: [Bot, KeyRound, Zap][i] })).map((s, i) => (
-              <div key={s.t} className="relative text-center">
-                <div className="relative mx-auto grid size-14 place-items-center rounded-2xl bg-white text-brand-600 shadow-lg shadow-slate-200 ring-1 ring-slate-200">
-                  <s.icon className="size-6" />
+              <div key={s.t} className="group relative text-center">
+                <div className="relative mx-auto w-fit rounded-2xl bg-white p-1.5 shadow-lg shadow-slate-200 ring-1 ring-slate-200">
+                  <DuoIcon icon={s.icon} tone={(["brand", "amber", "emerald"] as const)[i]} size="lg" />
                   <span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-slate-900 text-[11px] font-bold text-white">{i + 1}</span>
                 </div>
                 <h3 className="mt-5 font-semibold text-slate-900">{s.t}</h3>

@@ -4,6 +4,7 @@ import { f, fmtDateTime, type Locale } from "@/i18n";
 import type { Dict } from "@/i18n/en";
 import { NotifyCard } from "./notify-card";
 import { Card } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 /** Lead Form page: where new leads are sent, and the latest submissions. */
 export function LeadsPanel({
@@ -56,7 +57,7 @@ export function LeadsPanel({
         </div>
         {leads.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
-            <Inbox className="size-8 text-slate-300" />
+            <DuoIcon icon={Inbox} tone="slate" size="lg" self />
             <p className="mt-3 max-w-sm text-sm text-slate-500">{f(L.empty, { cmd: command })}</p>
           </div>
         ) : (

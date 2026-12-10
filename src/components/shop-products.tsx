@@ -9,6 +9,7 @@ import { MAX_CHOICES, MAX_OPTION_GROUPS, optionLines, optionsFromForm, optionsTo
 import { ActionSwitch } from "./controls";
 import { resizeImage } from "./resize-image";
 import { Button, Card, Input, Label, Textarea } from "./ui";
+import { DuoIcon } from "./duo-icon";
 
 export type ShopProductRow = { id: string; name: string; description: string; price: string; options: ProductOption[]; category: string; stock: number | null; imageId: string | null; active: boolean };
 type Row = OptionForm["rows"][number];
@@ -264,7 +265,7 @@ export function ShopProducts({ botId, products, currency }: { botId: string; pro
       {draft && !draft.id && editor}
       {products.length === 0 && !draft ? (
         <div className="flex flex-col items-center px-6 py-12 text-center">
-          <Package className="size-8 text-slate-300" />
+          <DuoIcon icon={Package} tone="slate" size="lg" self />
           <p className="mt-3 max-w-sm text-sm text-slate-500">{S.productsEmpty}</p>
         </div>
       ) : (
