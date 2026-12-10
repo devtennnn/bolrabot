@@ -13,6 +13,7 @@ import { getT } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getModules } from "@/modules/manifests";
 import { DuoIcon } from "@/components/duo-icon";
+import { AngkorBackdrop } from "@/components/angkor-backdrop";
 
 const TRIAL = Number(process.env.TRIAL_DAYS ?? 7);
 
@@ -52,6 +53,7 @@ export default async function Home() {
       <section className="relative">
         <div className="bg-grid absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" />
         <div className="absolute left-1/2 top-0 -z-0 h-[500px] w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-br from-brand-200/50 via-sky-100/40 to-indigo-200/40 blur-3xl" />
+        <AngkorBackdrop className="absolute inset-x-0 bottom-0" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 lg:grid-cols-[1fr_1.1fr] lg:pt-24">
           <div className="text-center lg:text-left">
             <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 shadow-sm ring-1 ring-brand-200">
