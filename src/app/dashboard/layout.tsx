@@ -10,7 +10,6 @@ import { PLANS } from "@/lib/plans";
 import { unreadForCustomer } from "@/lib/help";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
-import { AngkorBackdrop } from "@/components/angkor-backdrop";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -29,7 +28,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="min-h-screen">
-      <AngkorBackdrop className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] -z-10 lg:bottom-0 lg:left-64" />
       <Sidebar bots={myBots} user={{ name: user.name, sub: accountLabel(user) }} isAdmin={user.role === "admin"} helpUnread={helpUnread} />
       <div className="lg:pl-64">
         {!active && (
