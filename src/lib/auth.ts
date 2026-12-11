@@ -9,7 +9,11 @@ import { users, type User } from "@/db/schema";
 import { config } from "./config";
 
 const COOKIE = "bolra_session";
-const MAX_AGE = 60 * 60 * 24 * 30;
+/**
+ * Idle sign-out: a session lasts 10 minutes. An open dashboard tab that is on screen renews it every couple of
+ * minutes (SessionKeeper → /api/session); once the person leaves (tab closed or hidden, phone locked), it expires.
+ */
+export const IDLE_S = 10 * 60;
 const secret = () => new TextEncoder().encode(config.authSecret());
 
 export async function startSession(userId: string) {
@@ -17,14 +21,14 @@ export async function startSession(userId: string) {
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
-    .setExpirationTime(`${MAX_AGE}s`)
+    .setExpirationTime(`${IDLE_S}s`)
     .sign(secret());
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: MAX_AGE,
+    maxAge: IDLE_S,
   });
 }
 
@@ -41,7 +45,8 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
-    if (!payload.sub) return null;
+    // Tokens from before idle sign-out lasted 30 days: refuse anything that was issued for longer than the idle window.
+    if (!payload.sub || !payload.iat || !payload.exp || payload.exp - payload.iat > IDLE_S) return null;
     const [u] = await db.select().from(users).where(eq(users.id, payload.sub)).limit(1);
     if (!u || u.status !== "active") return null;
     return u;

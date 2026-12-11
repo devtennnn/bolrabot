@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { AlertTriangle, Clock } from "lucide-react";
 import Link from "next/link";
+import { SessionKeeper } from "@/components/session-keeper";
 import { Sidebar } from "@/components/sidebar";
 import { db } from "@/db";
 import { bots, payments } from "@/db/schema";
@@ -28,6 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="min-h-screen">
+      <SessionKeeper />
       <Sidebar bots={myBots} user={{ name: user.name, sub: accountLabel(user) }} isAdmin={user.role === "admin"} helpUnread={helpUnread} />
       <div className="lg:pl-64">
         {!active && (
