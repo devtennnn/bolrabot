@@ -134,6 +134,7 @@ const en = {
   },
 
   auth: {
+    expired: "You were away for more than 10 minutes, so you were signed out for your safety. Please sign in again.",
     loginTitle: "Welcome back",
     loginSubtitle: "Sign in to manage your bots",
     signupTitle: "Create your account",
