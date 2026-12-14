@@ -672,7 +672,7 @@ const en = {
 
   admin: {
     demoTitle: "Home page demo bot",
-    demoText: "Pick one of your bots for home page visitors to try in Telegram. Admin bots always run, with no plan needed.",
+    demoText: "Pick one of your bots for home page visitors to try in Telegram. The demo bot always runs with every feature, with no plan needed.",
     demoNone: "— None (hidden from the home page) —",
     demoSave: "Save",
     demoOn: "Showing: @{u}",

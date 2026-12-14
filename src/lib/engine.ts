@@ -8,6 +8,7 @@ import { getManifest } from "@/modules/manifests";
 import type { Config } from "@/modules/types";
 import { logActivity } from "./activity";
 import { decrypt, randomToken } from "./crypto";
+import { getDemoBot } from "./demo-bot";
 import { isOwnerStartPayload } from "./leads";
 import { config } from "./config";
 import { allowsModule, planOf, PLANS } from "./plans";
@@ -53,9 +54,9 @@ async function rememberChat(botId: string, chat: TgChat, blocked = false) {
  */
 export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
   const [owner] = await db.select().from(users).where(eq(users.id, bot.userId)).limit(1);
-  // Admins' bots (such as the home page demo bot) run without a plan, with every feature.
-  const isAdmin = !!owner && owner.role === "admin";
-  const active = !!owner && owner.status === "active" && (isAdmin || (!!owner.planUntil && owner.planUntil.getTime() > Date.now()));
+  // The home page demo bot (an admin's bot, chosen in the admin panel) runs without a plan, with every feature.
+  const isDemo = !!owner && owner.role === "admin" && (await getDemoBot())?.id === bot.id;
+  const active = !!owner && owner.status === "active" && (isDemo || (!!owner.planUntil && owner.planUntil.getTime() > Date.now()));
 
   await db
     .update(bots)
@@ -90,7 +91,7 @@ export async function processUpdate(bot: Bot, update: TgUpdate): Promise<void> {
   if (!active || bot.status === "paused") return;
 
   // The plan decides how many bots answer (the oldest ones) and which features run.
-  const plan = isAdmin ? "business" : planOf(owner!);
+  const plan = isDemo ? "business" : planOf(owner!);
   const allowedBots = await db.select({ id: bots.id }).from(bots).where(eq(bots.userId, bot.userId)).orderBy(asc(bots.createdAt), asc(bots.id)).limit(PLANS[plan].bots);
   if (!allowedBots.some((b) => b.id === bot.id)) return;
 
