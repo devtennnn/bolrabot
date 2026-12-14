@@ -1,6 +1,8 @@
 import { ArrowRight, Bot, Check, KeyRound, QrCode, Sparkles, Zap } from "lucide-react";
 import { JsonLd } from "@/components/json-ld";
+import { DemoSection } from "@/components/landing/demo-section";
 import { HeroFlow } from "@/components/landing/hero-flow";
+import { getDemoBot } from "@/lib/demo-bot";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 import { config } from "@/lib/config";
@@ -17,7 +19,7 @@ import { DuoIcon } from "@/components/duo-icon";
 const TRIAL = Number(process.env.TRIAL_DAYS ?? 7);
 
 export default async function Home() {
-  const user = await getCurrentUser();
+  const [user, demo] = await Promise.all([getCurrentUser(), getDemoBot()]);
   const { t, locale } = await getT();
   const L = t.landing;
   const MODULES = getModules(locale);
@@ -70,8 +72,8 @@ export default async function Home() {
               <LinkButton href={user ? "/dashboard/bots/new" : "/signup"} size="lg" className="w-full sm:w-auto">
                 {L.ctaCreate} <ArrowRight className="size-4" />
               </LinkButton>
-              <LinkButton href="#how" variant="secondary" size="lg" className="w-full sm:w-auto">
-                {L.ctaHow}
+              <LinkButton href={demo ? "#demo" : "#how"} variant="secondary" size="lg" className="w-full sm:w-auto">
+                {demo ? L.ctaDemo : L.ctaHow}
               </LinkButton>
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-500 lg:justify-start">
@@ -83,6 +85,8 @@ export default async function Home() {
           <HeroFlow />
         </div>
       </section>
+
+      {demo && <DemoSection bot={demo} />}
 
       {/* features */}
       <section id="features" className="border-t border-slate-100 bg-slate-50/60 py-24">

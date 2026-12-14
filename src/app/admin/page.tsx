@@ -1,7 +1,9 @@
 import { count, desc, eq, gt, sql, and } from "drizzle-orm";
 import { Bot, DollarSign, MessageCircle, UserCheck, Users } from "lucide-react";
 import { ActivityList } from "@/components/activity-list";
+import { DemoBotCard } from "@/components/demo-bot-card";
 import { LoginBotCard } from "@/components/login-bot-card";
+import { getDemoBot } from "@/lib/demo-bot";
 import { getLoginBot } from "@/lib/tg-login";
 import { Card, PageHeader, Stat } from "@/components/ui";
 import { db } from "@/db";
@@ -12,7 +14,7 @@ import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
 
 export default async function AdminOverview() {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { t, locale } = await getT();
   const A = t.admin;
   const MODULES = getModules(locale);
@@ -36,11 +38,16 @@ export default async function AdminOverview() {
   ]);
   const maxUse = Math.max(1, ...modUsage.map((m) => m.n));
   const loginBot = await getLoginBot();
+  const [demoBot, myBots] = await Promise.all([
+    getDemoBot(),
+    db.select({ id: bots.id, username: bots.username, status: bots.status }).from(bots).where(eq(bots.userId, admin.id)).orderBy(bots.createdAt),
+  ]);
 
   return (
     <>
       <PageHeader title={A.overviewTitle} description={A.overviewText} />
       <LoginBotCard username={loginBot?.username ?? null} />
+      <DemoBotCard bots={myBots} current={demoBot} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} tone="emerald" hint={f(A.newUsers, { n: newUsers.n })} />
         <Stat label={A.activePlans} value={paying.n} icon={<UserCheck className="size-4" />} tone="indigo" hint={A.trialPaid} />
