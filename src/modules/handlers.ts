@@ -2,11 +2,12 @@ import "server-only";
 import { and, asc, desc, eq, gt, gte, max, sql, TransactionRollbackError } from "drizzle-orm";
 import { db } from "@/db";
 import { botChats, images, leads, orders, products, supportMessages, type Cart, type ChatState, type LeadAnswer, type Order, type ProductOption } from "@/db/schema";
+import { config as env } from "@/lib/config";
 import { changeOrderStatus, ownerButtons, ownerOrderText, sendImage } from "@/lib/orders";
 import { TelegramError, type InlineButton, type TgCallbackQuery, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram";
 import { acceptAnswer, splitChoices, type Question } from "./lead";
 import {
-  cartCount, cartItems, categoriesOf, choiceLabel, cleanCart, optionLines, priceLabel, productQty, qtyByProduct, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
+  cartCount, cartItems, categoriesOf, MAX_CART_LINES, choiceLabel, cleanCart, optionLines, priceLabel, productQty, qtyByProduct, couponsOf, findCoupon, fill, freeOverOf, fromCents, itemLines, itemName, lineKey, money, orderTotals, SHOP_BUTTONS, shopText, totalLines, zonesOf,
   type Coupon, type Currency, type ShopText, type Zone,
 } from "./shop";
 import { fillVariables, type Config } from "./types";
@@ -486,20 +487,22 @@ type View = { text: string; reply_markup: { inline_keyboard: InlineButton[][] } 
  * The product list. When products have categories, the first view lists the categories and `group` (an index into
  * them) lists one category's products.
  */
-function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText, cur: Currency, group?: number): View {
+function catalogView(list: ShopProduct[], cart: Cart, intro: string, L: ShopText, cur: Currency, group?: number, appUrl?: string): View {
   if (!list.length) return { text: L.empty, reply_markup: { inline_keyboard: [] } };
+  // The Mini App (a full-screen shop inside Telegram) is offered on top of the list.
+  const appRow: InlineButton[][] = appUrl ? [[{ text: L.openApp, web_app: { url: appUrl } }]] : [];
   const cats = categoriesOf(list);
   const n = cartCount(cart);
   const cartRow: InlineButton[][] = n ? [[{ text: fill(L.cart, { n }), callback_data: "s:c" }]] : [];
   const head = intro.trim() || "🛍";
   if (cats.length && (group === undefined || !(group >= 0 && group < cats.length))) {
     const kb = cats.map((c, i) => [{ text: `${c || L.other} (${list.filter((p) => p.category.trim() === c).length})`.slice(0, 64), callback_data: `s:g:${i}` }]);
-    return { text: `${head}\n\n${L.categories}`, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
+    return { text: `${head}\n\n${L.categories}`, reply_markup: { inline_keyboard: [...appRow, ...kb, ...cartRow] } };
   }
   const shown = cats.length ? list.filter((p) => p.category.trim() === cats[group!]) : list;
   const kb: InlineButton[][] = shown.map((p) => [{ text: `${p.name} · ${p.stock === 0 ? L.soldOutTag : priceLabel(p, cur, L.from)}`.slice(0, 64), callback_data: `s:v:${p.id}` }]);
   if (cats.length) kb.push([{ text: L.backCategories, callback_data: "s:l" }]);
-  return { text: cats.length ? `📂 ${cats[group!] || L.other}` : head, reply_markup: { inline_keyboard: [...kb, ...cartRow] } };
+  return { text: cats.length ? `📂 ${cats[group!] || L.other}` : head, reply_markup: { inline_keyboard: [...(group === undefined ? appRow : []), ...kb, ...cartRow] } };
 }
 
 /** Where a product's "back" button goes: its category when the shop has categories, else the product list. */
@@ -572,6 +575,29 @@ const productKeyboard = (p: ShopProduct, cart: Cart, L: ShopText, cur: Currency,
 const phoneKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.phoneButton, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true });
 const addressKeyboard = (L: ShopText) => ({ keyboard: [[{ text: L.locationButton, request_location: true }]], resize_keyboard: true, one_time_keyboard: true });
 
+/** The Mini App shop's address, unless the owner switched it off. */
+export const miniAppUrl = (botId: string, config: Config) => (config.miniApp === false ? undefined : `${env.appUrl()}/shop/${botId}`);
+
+/**
+ * The Mini App's "continue" button: its cart becomes the customer's chat cart, and the bot shows it with the usual
+ * checkout button, so delivery, promo codes, payment and the owner's order message work exactly as in the chat.
+ */
+export async function sendMiniAppCart(botId: string, config: Config, api: Ctx["api"], user: { id: number; first_name: string; last_name?: string; username?: string }, raw: unknown): Promise<boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length > MAX_CART_LINES) return false;
+  const L = shopText(config.lang);
+  const cur: Currency = config.currency === "KHR" ? "KHR" : "USD";
+  const list = await loadProducts(botId);
+  const cart = cleanCart(raw as Cart, list);
+  if (!cartCount(cart)) return false;
+  const title = [user.first_name, user.last_name].filter(Boolean).join(" ").slice(0, 200);
+  await db.insert(botChats).values({ botId, chatId: user.id, type: "private", title, username: user.username ?? null }).onConflictDoNothing();
+  await saveCart(botId, user.id, cart);
+  const extras: ShopExtras = { coupon: findCoupon(config, await loadCouponCode(botId, user.id)), hasCoupons: couponsOf(config).length > 0, zones: zonesOf(config), freeOver: freeOverOf(config) };
+  const view = cartView(list, cart, L, cur, extras);
+  await api("sendMessage", { chat_id: user.id, text: `${L.appCartSent}\n\n${view.text}`.slice(0, 4096), reply_markup: view.reply_markup });
+  return true;
+}
+
 /**
  * A product list, cart and checkout inside the chat. Customers pay with the owner's own bank KHQR (then send a
  * screenshot the owner checks) or cash on delivery. The owner handles each order with buttons in their own chat.
@@ -584,6 +610,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
   const zones = zonesOf(config);
   const freeOver = freeOverOf(config);
   const hasCoupons = couponsOf(config).length > 0;
+  const appUrl = miniAppUrl(bot.id, config);
   const extrasFor = async (chatId: number): Promise<ShopExtras> => ({ coupon: findCoupon(config, await loadCouponCode(bot.id, chatId)), hasCoupons, zones, freeOver });
   /** The delivery area of a checkout: the one picked, or the only one there is. */
   const zoneOf = (state: { zone?: number }) => (zones.length === 1 ? zones[0] : state.zone !== undefined ? zones[state.zone] : undefined);
@@ -737,7 +764,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       if (msg.chat.type !== "private") return false;
       await api("answerCallbackQuery", { callback_query_id: q.id });
       const list = await loadProducts(bot.id);
-      const view = catalogView(list, await loadCart(bot.id, msg.chat.id, list), intro, L, cur);
+      const view = catalogView(list, await loadCart(bot.id, msg.chat.id, list), intro, L, cur, undefined, appUrl);
       if (data.startsWith("n:")) await show(q, view);
       else await api("sendMessage", { chat_id: msg.chat.id, ...view });
       return true;
@@ -777,12 +804,12 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       case "l":
       case "g": {
         if (msg.text === undefined) await api("deleteMessage", { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
-        await show(q, catalogView(list, cart, intro, L, cur, op === "g" ? Number(arg) : undefined));
+        await show(q, catalogView(list, cart, intro, L, cur, op === "g" ? Number(arg) : undefined, appUrl));
         return true;
       }
       case "v": {
         if (!product) {
-          await show(q, catalogView(list, cart, intro, L, cur));
+          await show(q, catalogView(list, cart, intro, L, cur, undefined, appUrl));
           return true;
         }
         const opts = optionLines(product, cur).join("\n");
@@ -866,7 +893,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
       }
       case "e":
         await saveCart(bot.id, chatId, null);
-        await show(q, catalogView(list, {}, intro, L, cur));
+        await show(q, catalogView(list, {}, intro, L, cur, undefined, appUrl));
         return true;
       case "k": {
         if (!cartCount(cart)) {
@@ -902,7 +929,7 @@ const shop: Handler = async ({ update, config, api, bot, enabled }) => {
     // The button press leaves any checkout in progress, like a command would.
     if (!command) await saveState(bot.id, m.chat.id, null);
     const list = await loadProducts(bot.id);
-    await api("sendMessage", { chat_id: m.chat.id, ...catalogView(list, await loadCart(bot.id, m.chat.id, list), intro, L, cur) });
+    await api("sendMessage", { chat_id: m.chat.id, ...catalogView(list, await loadCart(bot.id, m.chat.id, list), intro, L, cur, undefined, appUrl) });
     return true;
   }
 

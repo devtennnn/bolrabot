@@ -887,6 +887,8 @@ const en = {
       langHelp: "The language of the shop's buttons and messages in Telegram.",
       keyboardButton: "Show a “🛍 Shop” button under the message box",
       keyboardButtonHelp: "Customers see it after /start and can tap it any time to open the shop.",
+      miniApp: "Mini App shop",
+      miniAppHelp: "A “🛍 Open the shop” button opens a full-screen shop inside Telegram, with product photos, search and a cart. Checkout still finishes in the chat as usual.",
       askAddress: "Ask for a delivery address",
       payKhqr: "Accept KHQR (your bank)",
       payKhqrHelp: "Upload your bank's KHQR picture above. Customers send a payment screenshot and you confirm it.",
