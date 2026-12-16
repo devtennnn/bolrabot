@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { botModules, bots, type Bot } from "@/db/schema";
 import { dicts, f, type Locale } from "@/i18n";
-import { normCommand } from "@/modules/handlers";
+import { miniAppUrl, normCommand } from "@/modules/handlers";
+import { shopText } from "@/modules/shop";
 import type { Config } from "@/modules/types";
 import { decrypt } from "./crypto";
 import { tg } from "./telegram";
@@ -67,11 +68,15 @@ export async function ensureMenu(bot: Pick<Bot, "id" | "name" | "tokenEnc" | "me
       .from(botModules)
       .where(and(eq(botModules.botId, bot.id), eq(botModules.enabled, true)));
     const menu = buildMenu(bot.name, rows);
-    const hash = hashOf(menu);
+    // With the shop's Mini App on, the button beside the message box opens it; otherwise it lists the commands.
+    const shop = rows.find((r) => r.moduleId === "shop")?.config;
+    const appUrl = shop ? miniAppUrl(bot.id, shop) : undefined;
+    const menuButton = appUrl ? { type: "web_app", text: shopText(shop!.lang).shopButton, web_app: { url: appUrl } } : { type: "commands" };
+    const hash = hashOf({ ...menu, menuButton } as BotMenu);
     if (!force && bot.menuHash === hash) return;
     const token = decrypt(bot.tokenEnc);
     await tg(token, "setMyCommands", { commands: menu.commands });
-    await tg(token, "setChatMenuButton", { menu_button: { type: "commands" } });
+    await tg(token, "setChatMenuButton", { menu_button: menuButton });
     await tg(token, "setMyDescription", { description: menu.description });
     await tg(token, "setMyShortDescription", { short_description: menu.shortDescription });
     await db.update(bots).set({ menuHash: hash }).where(eq(bots.id, bot.id));

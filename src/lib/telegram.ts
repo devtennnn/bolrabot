@@ -64,4 +64,4 @@ export type TgUpdate = {
   my_chat_member?: { chat: TgChat; from: TgUser; new_chat_member: { status: string } };
 };
 
-export type InlineButton = { text: string; url?: string; callback_data?: string };
+export type InlineButton = { text: string; url?: string; callback_data?: string; web_app?: { url: string } };

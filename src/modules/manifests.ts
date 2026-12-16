@@ -315,6 +315,7 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
       { type: "select", key: "currency", label: SH.currency, options: [{ value: "USD", label: "USD ($)" }, { value: "KHR", label: "KHR (៛)" }] },
       { type: "select", key: "lang", label: SH.lang, help: SH.langHelp, options: [{ value: "km", label: "ខ្មែរ" }, { value: "en", label: "English" }] },
       { type: "toggle", key: "keyboardButton", label: SH.keyboardButton, help: SH.keyboardButtonHelp },
+      { type: "toggle", key: "miniApp", label: SH.miniApp, help: SH.miniAppHelp },
       { type: "toggle", key: "askAddress", label: SH.askAddress },
       { type: "toggle", key: "payKhqr", label: SH.payKhqr, help: SH.payKhqrHelp },
       { type: "toggle", key: "payCod", label: SH.payCod },
@@ -346,7 +347,7 @@ function build(t: Dict, locale: Locale): ModuleManifest[] {
         ],
       },
     ],
-    defaults: { command: "shop", intro: SH.defaults.intro, currency: "USD", lang: locale, keyboardButton: true, askAddress: true, payKhqr: true, payCod: true, deliveryZones: [], freeOver: "", coupons: [] },
+    defaults: { command: "shop", intro: SH.defaults.intro, currency: "USD", lang: locale, keyboardButton: true, miniApp: true, askAddress: true, payKhqr: true, payCod: true, deliveryZones: [], freeOver: "", coupons: [] },
     preview: (c) => {
       const L = shopText(c.lang);
       const cur = c.currency === "KHR" ? "KHR" : "USD";
