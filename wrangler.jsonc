@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "khgram",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-12-18",
+	// nodejs_compat: pg (TCP sockets), node:crypto and Buffer.
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		// OpenNext calls itself through this binding; the service name must match "name" above.
+		{ "binding": "WORKER_SELF_REFERENCE", "service": "khgram" }
+	],
+	// Secrets (DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, KHQRPAY_*, ADMIN_EMAILS) are set in the
+	// Cloudflare dashboard or with `wrangler secret put`, never here.
+	"vars": {
+		"APP_URL": "https://khgram.cloud"
+	},
+	// Optional: a Hyperdrive config for the Supabase database. When it is bound, the app uses it
+	// instead of DATABASE_URL (faster: Cloudflare keeps the connections warm).
+	// "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
+	"observability": { "enabled": true }
+}
