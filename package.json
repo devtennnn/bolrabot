@@ -11,9 +11,13 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
     "make-admin": "tsx --env-file-if-exists=.env.local scripts/make-admin.mts",
-    "test": "tsx --conditions=react-server --test tests/*.test.ts"
+    "test": "tsx --conditions=react-server --test tests/*.test.ts",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@vercel/functions": "^3.12.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
@@ -21,7 +25,7 @@
     "framer-motion": "^15.0.1",
     "jose": "^6.2.19",
     "lucide-react": "^1.87.0",
-    "next": "16.5.0",
+    "next": "16.5.3",
     "pg": "^8.23.1",
     "postgres": "^4.2.0",
     "qrcode": "^1.5.4",
@@ -39,9 +43,10 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
-    "eslint-config-next": "16.5.0",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.176.0"
   }
 }

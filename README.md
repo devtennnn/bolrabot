@@ -52,7 +52,7 @@ New bots get their default welcome text and menus in the language of the person 
 
 ## Stack
 
-Next.js 16 (App Router, server actions) · React 19 · Tailwind CSS 4 · Framer Motion · Drizzle ORM · PostgreSQL (Supabase works) · jose (sessions) · bcrypt
+Next.js 16 (App Router, server actions) on Cloudflare Workers (OpenNext) · React 19 · Tailwind CSS 4 · Framer Motion · Drizzle ORM · PostgreSQL (Supabase works) · jose (sessions) · bcrypt
 
 ## Run locally
 
@@ -67,6 +67,22 @@ The first account you create becomes the admin (or list emails in `ADMIN_EMAILS`
 Without `KHQRPAY_SECRET_KEY`, development builds simulate payments with a "Simulate payment" button.
 Telegram can only call an **HTTPS** address, so to test a real bot locally, expose the app with a tunnel (for example `cloudflared` or `ngrok`) and set `APP_URL` to that address.
 
+## Deploy (Cloudflare Workers + Supabase)
+
+The app runs on Cloudflare Workers through the [OpenNext adapter](https://opennext.js.org/cloudflare) (`wrangler.jsonc`, `open-next.config.ts`).
+A Workers **Paid** plan is needed: server rendering and password hashing take more CPU per request than the free plan allows.
+
+1. Create a Supabase project and copy the **Transaction pooler** connection string into `DATABASE_URL`, then run `npm run db:migrate` once against it.
+2. In the Cloudflare dashboard, **Workers & Pages → Create → Import a repository**, pick this repo, and set:
+   - Build command: `npx opennextjs-cloudflare build`
+   - Deploy command: `npx opennextjs-cloudflare deploy`
+3. In the Worker's **Settings → Variables and Secrets**, add as *Secret*: `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `KHQRPAY_SECRET_KEY`, `KHQRPAY_WEBHOOK_SECRET`, and `ADMIN_EMAILS` (optional). `APP_URL` is set in `wrangler.jsonc`. When moving an existing install, `ENCRYPTION_KEY` must be the old value, or saved bot tokens can no longer be read.
+4. Open `https://khgram.<subdomain>.workers.dev/api/health`; it lists missing settings and whether the database answers (never the values).
+5. Add the domain under the Worker's **Settings → Domains & Routes → Custom domain**.
+6. Optional: create a Hyperdrive config for the Supabase **direct** connection string and uncomment the `hyperdrive` binding in `wrangler.jsonc`; the app then connects through it.
+
+Preview the Worker locally with `npm run cf:preview` (put local settings in `.dev.vars`).
+
 ## Deploy (Vercel + Supabase)
 
 1. Create a Supabase project and copy the **Transaction pooler** connection string into `DATABASE_URL`.
@@ -80,6 +96,7 @@ Telegram can only call an **HTTPS** address, so to test a real bot locally, expo
 | Command | |
 |---|---|
 | `npm run dev` / `build` / `start` | Next.js |
+| `npm run cf:build` / `cf:preview` / `cf:deploy` | Build, preview or deploy the Cloudflare Worker |
 | `npm run typecheck` | Generate route types and run `tsc` |
 | `npm test` | Unit tests (signature verification, settings sanitizing, keyboards) |
 | `npm run db:generate` | New migration from `src/db/schema.ts` |
