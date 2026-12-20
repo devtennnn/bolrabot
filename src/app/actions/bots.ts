@@ -15,6 +15,7 @@ import { getManifest } from "@/modules/manifests";
 import type { FormState } from "./auth";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
+import { deleteBotFiles } from "@/lib/image-store";
 
 async function ownBot(userId: string, botId: string) {
   const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, userId))).limit(1);
@@ -90,6 +91,7 @@ export async function deleteBot(botId: string) {
   // Best effort: stop Telegram from calling us. The bot is removed either way.
   await tg(decrypt(bot.tokenEnc), "deleteWebhook").catch(() => {});
   await logActivity({ actor: "user", action: "bot.delete", userId: user.id, details: { username: bot.username } });
+  await deleteBotFiles(botId).catch(() => {});
   await db.delete(bots).where(eq(bots.id, botId));
   revalidatePath("/dashboard");
   redirect("/dashboard");

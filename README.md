@@ -80,6 +80,7 @@ A Workers **Paid** plan is needed: server rendering and password hashing take mo
 4. Open `https://khgram.<subdomain>.workers.dev/api/health`; it lists missing settings and whether the database answers (never the values).
 5. Add the domain under the Worker's **Settings → Domains & Routes → Custom domain**.
 6. Optional: create a Hyperdrive config for the Supabase **direct** connection string and uncomment the `hyperdrive` binding in `wrangler.jsonc`; the app then connects through it.
+7. Optional: turn on R2, run `npx wrangler r2 bucket create khgram-images` and uncomment the `r2_buckets` binding in `wrangler.jsonc`. New product photos and KHQR pictures then go to R2 (`bots/<botId>/<imageId>`); older ones move from Postgres to R2 the first time they are served.
 
 Preview the Worker locally with `npm run cf:preview` (put local settings in `.dev.vars`).
 

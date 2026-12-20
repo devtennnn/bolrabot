@@ -202,7 +202,8 @@ export const images = pgTable(
     botId: uuid("bot_id").notNull().references(() => bots.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: ["product", "qr"] }).notNull(),
     mime: text("mime").notNull(),
-    data: bytea("data").notNull(),
+    /** The picture itself; null once it lives in the R2 bucket (on Cloudflare). */
+    data: bytea("data"),
     /** Telegram's id for the uploaded copy, so later sends do not upload it again. */
     tgFileId: text("tg_file_id"),
     createdAt: ts("created_at").notNull().defaultNow(),
