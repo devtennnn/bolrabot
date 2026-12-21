@@ -21,8 +21,7 @@
 	// Optional: a Hyperdrive config for the Supabase database. When it is bound, the app uses it
 	// instead of DATABASE_URL (faster: Cloudflare keeps the connections warm).
 	// "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
-	// Product photos and KHQR pictures. Without this binding they stay in Postgres (images.data).
-	// Turn on R2, create the bucket (npx wrangler r2 bucket create khgram-images), then uncomment:
-	// "r2_buckets": [{ "binding": "IMAGES_BUCKET", "bucket_name": "khgram-images" }],
+	// Product photos and KHQR pictures (bucket in APAC). Without this binding they stay in Postgres (images.data).
+	"r2_buckets": [{ "binding": "IMAGES_BUCKET", "bucket_name": "khgram-images" }],
 	"observability": { "enabled": true }
 }
