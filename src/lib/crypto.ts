@@ -20,6 +20,16 @@ export function decrypt(blob: string): string {
   return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
 }
 
+/** False when the blob was made with another ENCRYPTION_KEY (or is damaged): the owner has to give the token again. */
+export function canDecrypt(blob: string): boolean {
+  try {
+    decrypt(blob);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const randomToken = (bytes = 24) => randomBytes(bytes).toString("base64url");
 
 /** Constant-time string comparison. */

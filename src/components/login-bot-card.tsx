@@ -9,7 +9,7 @@ import { Button, Card, Input, Label } from "./ui";
 import { DuoIcon } from "./duo-icon";
 
 /** Admin: the token of the platform's own sign-in bot. Saved encrypted; never shown again. */
-export function LoginBotCard({ username }: { username: string | null }) {
+export function LoginBotCard({ username, needsToken = false }: { username: string | null; needsToken?: boolean }) {
   const L = useT().tgLogin;
   const [state, action, pending] = useActionState(saveLoginBot, undefined);
   return (
@@ -19,7 +19,9 @@ export function LoginBotCard({ username }: { username: string | null }) {
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-slate-900">{L.botTitle}</h2>
           <p className="mt-1 text-sm text-slate-500">{L.botText}</p>
-          {username ? (
+          {username && needsToken ? (
+            <p className="mt-2 text-sm font-medium text-amber-700" data-testid="login-bot-token-needed">{f(L.botNeedsToken, { u: username })}</p>
+          ) : username ? (
             <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-emerald-700">
               <CheckCircle2 className="size-4" /> {f(L.botOn, { u: username })}
             </p>

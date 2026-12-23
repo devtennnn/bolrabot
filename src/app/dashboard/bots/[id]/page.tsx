@@ -1,5 +1,5 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { AlertTriangle, CheckCircle2, ExternalLink, LayoutTemplate, MessageCircle, Pause, Pencil, Play, RefreshCw, Settings2, Sparkles, Trash2, Users, UsersRound, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, ExternalLink, LayoutTemplate, MessageCircle, Pause, Pencil, Play, RefreshCw, Settings2, Sparkles, Trash2, Users, UsersRound, Clock } from "lucide-react";
 import Link from "next/link";
 import { deleteBot, retryWebhook, setBotPaused } from "@/app/actions/bots";
 import { installModule, setModuleEnabled, uninstallModule } from "@/app/actions/modules";
@@ -11,6 +11,8 @@ import { getT } from "@/i18n/server";
 import { db } from "@/db";
 import { botChats, botModules } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { canDecrypt } from "@/lib/crypto";
+import { ReplaceTokenForm } from "@/components/replace-token-form";
 import { allowsModule, planOf } from "@/lib/plans";
 import { PlanBadge, UpgradeButton } from "@/components/plan-lock";
 import { getModules } from "@/modules/manifests";
@@ -29,6 +31,7 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
   const applied = typeof sp.template === "string" ? getTemplate(sp.template, locale) : undefined;
   const bot = await getOwnBot(user.id, id);
 
+  const needsToken = !canDecrypt(bot.tokenEnc);
   const installed = await db.select().from(botModules).where(eq(botModules.botId, bot.id));
   const [[priv], [groups]] = await Promise.all([
     db.select({ n: count() }).from(botChats).where(and(eq(botChats.botId, bot.id), eq(botChats.type, "private"), eq(botChats.blocked, false))),
@@ -92,7 +95,16 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
           </div>
         </div>
       )}
-      {bot.status === "error" && (
+      {needsToken && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900" data-testid="token-needed">
+          <div className="flex items-center gap-2 font-semibold">
+            <KeyRound className="size-4 shrink-0" /> {T.tokenNeededTitle}
+          </div>
+          <p className="mt-1 text-amber-800">{f(T.tokenNeededText, { u: bot.username })}</p>
+          <ReplaceTokenForm botId={bot.id} />
+        </div>
+      )}
+      {bot.status === "error" && !needsToken && (
         <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:flex-row sm:items-center">
           <AlertTriangle className="size-5 shrink-0" />
           <span className="flex-1">
@@ -210,6 +222,16 @@ export default async function BotPage({ params, searchParams }: PageProps<"/dash
             ))}
           </div>
         </section>
+      )}
+
+      {!needsToken && (
+        <details className="group mt-10 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-slate-700">
+            <KeyRound className="size-4 text-slate-400" /> {T.tokenReplace}
+          </summary>
+          <p className="mt-2 text-slate-500">{f(T.tokenReplaceHint, { u: bot.username })}</p>
+          <ReplaceTokenForm botId={bot.id} />
+        </details>
       )}
     </>
   );
