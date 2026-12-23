@@ -152,7 +152,7 @@ export async function saveLoginBot(_: BotFormState, form: FormData): Promise<Bot
 export async function removeLoginBot(): Promise<void> {
   await requireAdmin();
   const bot = await getLoginBot();
-  if (bot) await tg(decrypt(bot.tokenEnc), "deleteWebhook").catch(() => {});
+  if (bot) await Promise.resolve().then(() => tg(decrypt(bot.tokenEnc), "deleteWebhook")).catch(() => {});
   await setLoginBot(null);
   revalidatePath("/admin");
 }

@@ -5,7 +5,7 @@ import { bots, helpMessages, users, type HelpMessage, type User } from "@/db/sch
 import { logActivity } from "./activity";
 import { hasActivePlan } from "./auth";
 import { config } from "./config";
-import { decrypt } from "./crypto";
+import { canDecrypt, decrypt } from "./crypto";
 import { PLANS, planOf } from "./plans";
 import { SUPPORT_EMAIL } from "./receipt";
 import { tg, type TgMessage } from "./telegram";
@@ -46,7 +46,8 @@ export function mediaOf(m: TgMessage): string | null {
 
 async function botToken() {
   const bot = await getLoginBot();
-  return bot ? { token: decrypt(bot.tokenEnc), username: bot.username } : null;
+  // A token saved under an earlier ENCRYPTION_KEY can't be read: skip Telegram until an admin saves it again.
+  return bot && canDecrypt(bot.tokenEnc) ? { token: decrypt(bot.tokenEnc), username: bot.username } : null;
 }
 
 /** The sign-in bot's address with a start parameter that opens support. */

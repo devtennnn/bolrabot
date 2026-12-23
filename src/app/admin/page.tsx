@@ -5,6 +5,7 @@ import { DemoBotCard } from "@/components/demo-bot-card";
 import { LoginBotCard } from "@/components/login-bot-card";
 import { getDemoBot } from "@/lib/demo-bot";
 import { getLoginBot } from "@/lib/tg-login";
+import { canDecrypt } from "@/lib/crypto";
 import { Card, PageHeader, Stat } from "@/components/ui";
 import { db } from "@/db";
 import { activityLogs, botModules, bots, payments, users } from "@/db/schema";
@@ -46,7 +47,7 @@ export default async function AdminOverview() {
   return (
     <>
       <PageHeader title={A.overviewTitle} description={A.overviewText} />
-      <LoginBotCard username={loginBot?.username ?? null} />
+      <LoginBotCard username={loginBot?.username ?? null} needsToken={!!loginBot && !canDecrypt(loginBot.tokenEnc)} />
       <DemoBotCard bots={myBots} current={demoBot} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label={A.users} value={u.n} icon={<Users className="size-4" />} tone="emerald" hint={f(A.newUsers, { n: newUsers.n })} />

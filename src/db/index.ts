@@ -3,6 +3,7 @@ import { attachDatabasePool } from "@vercel/functions";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { bindings, onWorkers } from "@/lib/cloudflare";
 import * as schema from "./schema";
 
 const url = process.env.DATABASE_URL;
@@ -18,14 +19,12 @@ type Db = ReturnType<typeof make>;
 
 // Cloudflare Workers: a socket belongs to the request that opened it, so each request gets its own small pool.
 // With a Hyperdrive binding it connects through Hyperdrive (Cloudflare keeps the real connections warm).
-const onWorkers = typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 const perRequest = new WeakMap<object, Db>();
 function workersDb(): Db {
-  const { env, ctx } = getCloudflareContext();
+  const { ctx } = getCloudflareContext();
   let d = perRequest.get(ctx);
   if (!d) {
-    const hyperdrive = (env as { HYPERDRIVE?: { connectionString: string } }).HYPERDRIVE;
-    d = make(newPool(hyperdrive?.connectionString ?? url, 3));
+    d = make(newPool(bindings().HYPERDRIVE?.connectionString ?? url, 3));
     perRequest.set(ctx, d);
   }
   return d;

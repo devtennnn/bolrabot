@@ -1,6 +1,4 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { images } from "@/db/schema";
+import { readImage } from "@/lib/image-store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -11,9 +9,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export async function GET(_req: Request, ctx: RouteContext<"/api/img/[id]">) {
   const { id } = await ctx.params;
   if (!UUID.test(id)) return new Response("not found", { status: 404 });
-  const [img] = await db.select({ mime: images.mime, data: images.data }).from(images).where(eq(images.id, id)).limit(1);
+  const img = await readImage(id);
   if (!img) return new Response("not found", { status: 404 });
-  return new Response(new Uint8Array(img.data), {
+  return new Response(img.data, {
     headers: { "content-type": img.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" },
   });
 }

@@ -15,6 +15,7 @@ import { getManifest } from "@/modules/manifests";
 import type { FormState } from "./auth";
 import { f } from "@/i18n";
 import { getT } from "@/i18n/server";
+import { deleteBotFiles } from "@/lib/image-store";
 
 async function ownBot(userId: string, botId: string) {
   const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, userId))).limit(1);
@@ -66,6 +67,40 @@ export async function connectBot(_: FormState, form: FormData): Promise<FormStat
   redirect(`/dashboard/bots/${bot.id}?connected=1`);
 }
 
+/**
+ * Saves a new token for an existing bot: after the owner revoked it in @BotFather, or when the stored one
+ * can no longer be read (a new ENCRYPTION_KEY). The token must belong to the same Telegram bot.
+ */
+export async function replaceToken(botId: string, _: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const { t } = await getT();
+  const E = t.connect.errors;
+  const token = String(form.get("token") ?? "").trim();
+  if (!TOKEN_RE.test(token)) return { error: E.format };
+  const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, user.id))).limit(1);
+  if (!bot) return { error: E.rejected };
+
+  let me: TgUser;
+  try {
+    me = await tg<TgUser>(token, "getMe");
+  } catch (e) {
+    if (e instanceof TelegramError && (e.code === 401 || e.code === 404)) return { error: E.rejected };
+    return { error: E.unreachable };
+  }
+  if (me.id !== bot.tgBotId) return { error: f(t.bot.tokenOtherBot, { u: bot.username }) };
+
+  const [updated] = await db
+    .update(bots)
+    .set({ tokenEnc: encrypt(token), username: me.username ?? bot.username, name: me.first_name })
+    .where(eq(bots.id, bot.id))
+    .returning();
+  const wh = await registerWebhook(updated);
+  if (wh.ok) await ensureMenu(updated, undefined, true);
+  await logActivity({ actor: "user", action: "bot.token_replaced", userId: user.id, botId: bot.id, details: { username: updated.username } });
+  revalidatePath(`/dashboard/bots/${bot.id}`);
+  return wh.ok ? { ok: t.bot.tokenSaved } : { error: wh.error };
+}
+
 export async function retryWebhook(botId: string) {
   const user = await requireUser();
   const bot = await ownBot(user.id, botId);
@@ -88,8 +123,9 @@ export async function deleteBot(botId: string) {
   const user = await requireUser();
   const bot = await ownBot(user.id, botId);
   // Best effort: stop Telegram from calling us. The bot is removed either way.
-  await tg(decrypt(bot.tokenEnc), "deleteWebhook").catch(() => {});
+  await Promise.resolve().then(() => tg(decrypt(bot.tokenEnc), "deleteWebhook")).catch(() => {});
   await logActivity({ actor: "user", action: "bot.delete", userId: user.id, details: { username: bot.username } });
+  await deleteBotFiles(botId).catch(() => {});
   await db.delete(bots).where(eq(bots.id, botId));
   revalidatePath("/dashboard");
   redirect("/dashboard");

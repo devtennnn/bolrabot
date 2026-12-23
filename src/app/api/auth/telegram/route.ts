@@ -15,6 +15,6 @@ export async function POST(req: Request) {
   }
   if (!update || typeof update.update_id !== "number") return new Response("bad request", { status: 400 });
   // Always 200 once authenticated, or Telegram keeps resending the update.
-  await handleLoginUpdate(decrypt(bot.tokenEnc), update).catch((e) => console.error("login bot", (e as Error).message));
+  await Promise.resolve().then(() => handleLoginUpdate(decrypt(bot.tokenEnc), update)).catch((e) => console.error("login bot", (e as Error).message));
   return Response.json({ ok: true });
 }

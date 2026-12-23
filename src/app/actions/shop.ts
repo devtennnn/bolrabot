@@ -2,7 +2,8 @@
 import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { botModules, bots, images, orders, products } from "@/db/schema";
+import { deleteImages, deleteQr, saveImage } from "@/lib/image-store";
+import { botModules, bots, orders, products } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { requireUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
@@ -73,13 +74,12 @@ export async function saveProduct(
   if (input.image) {
     const img = decodeImage(input.image);
     if (!img) return { ok: false, error: E.image };
-    const [row] = await db.insert(images).values({ botId, kind: "product", ...img }).returning({ id: images.id });
-    imageId = row.id;
+    imageId = await saveImage({ botId, kind: "product", ...img });
   } else if (input.image === null) imageId = null;
 
   if (existing) await db.update(products).set({ name, description, price, options, category, stock, imageId }).where(eq(products.id, existing.id));
   else await db.insert(products).values({ botId, name, description, price, options, category, stock, imageId });
-  if (existing?.imageId && existing.imageId !== imageId) await db.delete(images).where(eq(images.id, existing.imageId));
+  if (existing?.imageId && existing.imageId !== imageId) await deleteImages(botId, [existing.imageId]);
 
   await logActivity({ actor: "user", action: "shop.product_saved", userId: user.id, botId, details: { name } });
   refresh(botId);
@@ -90,7 +90,7 @@ export async function deleteProduct(botId: string, productId: string) {
   const user = await requireUser();
   await ownBot(user.id, botId);
   const [p] = await db.delete(products).where(and(eq(products.id, productId), eq(products.botId, botId))).returning();
-  if (p?.imageId) await db.delete(images).where(eq(images.id, p.imageId));
+  if (p?.imageId) await deleteImages(botId, [p.imageId]);
   if (p) await logActivity({ actor: "user", action: "shop.product_deleted", userId: user.id, botId, details: { name: p.name } });
   refresh(botId);
 }
@@ -108,8 +108,8 @@ export async function uploadQr(botId: string, dataUrl: string): Promise<Result> 
   await ownBot(user.id, botId);
   const img = decodeImage(dataUrl);
   if (!img) return { ok: false, error: (await getT()).t.shop.errors.image };
-  await db.delete(images).where(and(eq(images.botId, botId), eq(images.kind, "qr")));
-  await db.insert(images).values({ botId, kind: "qr", ...img });
+  await deleteQr(botId);
+  await saveImage({ botId, kind: "qr", ...img });
   await logActivity({ actor: "user", action: "shop.qr_uploaded", userId: user.id, botId });
   refresh(botId);
   return { ok: true };
@@ -118,7 +118,7 @@ export async function uploadQr(botId: string, dataUrl: string): Promise<Result> 
 export async function removeQr(botId: string) {
   const user = await requireUser();
   await ownBot(user.id, botId);
-  await db.delete(images).where(and(eq(images.botId, botId), eq(images.kind, "qr")));
+  await deleteQr(botId);
   refresh(botId);
 }
 
