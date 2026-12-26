@@ -32,7 +32,7 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
   const categories = [...new Set(MODULES.map((m) => m.category))];
   const shown = categories.includes(cat as never) ? MODULES.filter((m) => m.category === cat) : MODULES;
   const chip = (on: boolean) =>
-    cn("rounded-full px-3 py-1 text-xs font-medium transition", on ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900");
+    cn("shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition sm:py-1", on ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900");
 
   return (
     <>
@@ -47,28 +47,30 @@ export default async function Marketplace({ searchParams }: PageProps<"/dashboar
           />
         </div>
       )}
-      <nav className="mb-6 flex flex-wrap gap-2" aria-label="Categories">
+      <nav className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-6 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden" aria-label="Categories">
         <Link href="/dashboard/marketplace" className={chip(shown === MODULES)}>{t.market.all} · {MODULES.length}</Link>
         {categories.map((c) => (
           <Link key={c} href={`/dashboard/marketplace?category=${c}`} className={chip(c === cat)}>{t.market.categories[c]}</Link>
         ))}
       </nav>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid gap-3 sm:gap-5 md:grid-cols-2">
         {shown.map((m) => (
-          <Card key={m.id} className="group flex flex-col p-6">
-            <div className="flex items-start gap-4">
-              <ModuleIcon id={m.id} icon={m.icon} size="lg" />
+          <Card key={m.id} className="group flex flex-col p-4 sm:p-6" data-testid="market-card">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <span className="shrink-0 sm:hidden"><ModuleIcon id={m.id} icon={m.icon} size="md" /></span>
+              <span className="hidden shrink-0 sm:block"><ModuleIcon id={m.id} icon={m.icon} size="lg" /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-slate-900">{m.name}</h3>
-                  <Badge>{t.market.categories[m.category]}</Badge>
+                  <span className="hidden sm:contents"><Badge>{t.market.categories[m.category]}</Badge></span>
                   {!allowsModule(plan, m.id) && <PlanBadge moduleId={m.id} P={t.plans} />}
                 </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{m.description}</p>
+                <p className="mt-0.5 text-sm leading-snug text-slate-500 sm:hidden">{m.tagline}</p>
+                <p className="mt-1.5 hidden text-sm leading-relaxed text-slate-500 sm:block">{m.description}</p>
               </div>
             </div>
             {myBots.length > 0 && (
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              <div className="mt-2.5 flex flex-wrap gap-2 pl-[3.25rem] sm:mt-5 sm:border-t sm:border-slate-100 sm:pl-0 sm:pt-4">
                 {myBots.map((b) =>
                   installed.some((i) => i.botId === b.id && i.moduleId === m.id) ? (
                     <Link
